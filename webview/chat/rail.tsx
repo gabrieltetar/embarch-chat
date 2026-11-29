@@ -1,7 +1,10 @@
 // The rail on the chat's left edge (decision 94): Usage alone at the top
 // (99, the owner's P16), and Memory, Promptu, Library, Suggestions and the 💬 side question at the
 // bottom, one one-colour SVG icon each (currentColor, like tools.tsx's Glyph), folded like VS Code's activity bar until the
-// pointer is on it, when their names show. The composer draws the entries
+// pointer is on it, when their names show — over an open card too. A click on
+// a name opens what it opens and it stays, whatever the pointer does (the
+// owner's call, 2026-11-29): the same name again, another name or a click on
+// the chat closes it, and Esc. The composer draws the entries
 // into it (composer.tsx), since Library's and Suggestions' menus are the draft's;
 // this file holds what they open beside the rail: Promptu's card (95) and
 // the Memory menu (98).
@@ -60,8 +63,6 @@ export function RailEntry(p: {
   btnRef?: Ref<HTMLButtonElement>;
   /** `byKey`: Enter or Space opened it, so what it opens takes the focus (review F10). */
   onClick?: (byKey: boolean) => void;
-  onEnter?: () => void;
-  onLeave?: () => void;
 }) {
   return (
     <button
@@ -75,8 +76,6 @@ export function RailEntry(p: {
       // The draft keeps the focus, so a menu's keys still come through the input (86).
       onMouseDown={(e) => e.preventDefault()}
       onClick={(e) => p.onClick?.(e.detail === 0)}
-      onMouseEnter={p.onEnter}
-      onMouseLeave={p.onLeave}
     >
       <span class="rail-icon">
         <RailGlyph name={p.icon} />
@@ -90,10 +89,10 @@ export function RailEntry(p: {
 
 /**
  * What the rail opens beside it (review F10): a dialog of its own that takes
- * the focus when the keys opened it — never on a hover, so typing in the
+ * the focus when the keys opened it — never on a click, so typing in the
  * draft goes on — and that Esc closes, the focus going back where it was.
  */
-export function RailPop(p: { cls: string; label: string; focusIn: boolean; onClose: () => void; onEnter?: () => void; onLeave?: () => void; style?: Record<string, string>; children: ComponentChildren }) {
+export function RailPop(p: { cls: string; label: string; focusIn: boolean; onClose: () => void; style?: Record<string, string>; children: ComponentChildren }) {
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!p.focusIn) return;
@@ -108,8 +107,6 @@ export function RailPop(p: { cls: string; label: string; focusIn: boolean; onClo
       role="dialog"
       aria-label={p.label}
       tabIndex={-1}
-      onMouseEnter={p.onEnter}
-      onMouseLeave={p.onLeave}
       onKeyDown={(e) => {
         if (e.key !== "Escape") return;
         e.preventDefault();
@@ -171,24 +168,23 @@ export function WeekLine(p: { week: PromptuWeek; runError: string | null }) {
 }
 
 /**
- * Promptu's card (95), on hover over its icon: on or off, what it does, a
- * pattern for the next prompt, Quick mode — nothing else. The icon itself
- * is not a switch: it lights when the next Enter runs the pass.
+ * Promptu's card (95), opened by a click on its icon: on or off, what it
+ * does, the weekly pass, a pattern for the next prompt, Quick mode — nothing
+ * else. The icon itself is not a switch: it lights when the next Enter runs
+ * the pass.
  */
 export function PromptuCard(p: {
   state: PromptuState;
   lit: boolean;
   forced: string | null;
   onForce: (name: string | null) => void;
-  onEnter: () => void;
-  onLeave: () => void;
   focusIn: boolean;
   onClose: () => void;
 }) {
   const s = p.state;
   const off = !s.available;
   return (
-    <RailPop cls="promptu-card" label="Promptu" focusIn={p.focusIn} onClose={p.onClose} onEnter={p.onEnter} onLeave={p.onLeave}>
+    <RailPop cls="promptu-card" label="Promptu" focusIn={p.focusIn} onClose={p.onClose}>
       <label class="promptu-switch">
         <input type="checkbox" checked={s.enabled && !off} disabled={off} onChange={(e) => post({ t: "promptuSettings", enabled: (e.target as HTMLInputElement).checked })} />
         <span>
@@ -379,7 +375,7 @@ const pct = (w: UsageWindow) => `${Math.round(w.used * 100)} %`;
 /** A window's share in a line: its percent, "reset" past its reset (review F14), or "not reported". */
 const share = (w: UsageWindow | null, now: number) => (!w ? "not reported" : expired(w, now) ? "reset" : pct(w));
 
-/** One line for the icon's name and hover: each window's share, or that there is no reading. */
+/** One line for the icon's name and tooltip: each window's share, or that there is no reading. */
 export function usageSummary(u: Usage | null, now = Date.now()): string {
   if (!u) return "no reading yet";
   if (iconHit(u, now)) return `${(u.limit && LIMIT_NAMES[u.limit]) || "usage limit"} reached`;
@@ -445,15 +441,15 @@ function UsageRow({ name, w, now, heard }: { name: string; w: UsageWindow | null
 }
 
 /**
- * The Usage card (99), on hover over its icon: the 5-hour session's and the
+ * The Usage card (99), opened by a click on its icon: the 5-hour session's and the
  * week's share of the Claude plan used, with when each resets, as the
  * newest `rate_limit_event` any chat of this window heard says them.
  */
-export function UsageCard(p: { usage: Usage | null; focusIn: boolean; onClose: () => void; onEnter: () => void; onLeave: () => void }) {
+export function UsageCard(p: { usage: Usage | null; focusIn: boolean; onClose: () => void }) {
   const now = useNow(30_000, true);
   const u = p.usage;
   return (
-    <RailPop cls="usage-card" label="Claude plan usage" focusIn={p.focusIn} onClose={p.onClose} onEnter={p.onEnter} onLeave={p.onLeave}>
+    <RailPop cls="usage-card" label="Claude plan usage" focusIn={p.focusIn} onClose={p.onClose}>
       <div class="usage-title">
         <b>Claude plan usage</b>
       </div>

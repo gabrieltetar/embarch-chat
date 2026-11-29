@@ -130,6 +130,8 @@ const editorSent: Record<string, string> = {};
 const editorKey = (e: EditorItem) => (e.kind === "file" ? `f:${e.path}` : `s:${e.path}:${e.startLine}-${e.endLine}:${e.text.length}:${e.text.slice(0, 64)}:${e.text.slice(-64)}`);
 
 type Pop = { kind: "at" | "slash"; start: number; q: string; items: MentionItem[]; on: number };
+/** What a rail entry opens beside the rail. */
+type RailKind = "promptu" | "memory" | "usage" | "limits" | "settings";
 type Image = Attachment & { id: number };
 
 /** A pasted image file as base64. */
@@ -247,7 +249,7 @@ export function Composer(p: Props) {
   const [used, setUsed] = useState<string[]>([]);
   const [menu, setMenu] = useState<null | "bulb" | "library">(null);
   /** What the rail has open beside it: Promptu's card, the Memory menu, the Usage card, the Limits menu or the settings menu (95, 98, 99, 109, EMB-164). */
-  const [railPop, setRailPop] = useState<null | "promptu" | "memory" | "usage" | "limits" | "settings">(null);
+  const [railPop, setRailPop] = useState<RailKind | null>(null);
   /** The time the Usage icon shows its reading at: drawn again as a window resets (review F14). */
   const usageNow = useUsageNow(p.usage);
   /** The settings gear's look: tinted in Plan and Ask, marked when a server or Remote Control failed (EMB-164). */
@@ -255,14 +257,13 @@ export function Composer(p: Props) {
   /** The Limits entry's look (109): lit while a continue is armed, its hover the wait's line, kept current while one waits. */
   const limitsNow = useNow(30_000, !!p.settings.state.limitWait);
   const limits = limitsLook(p.settings.state, limitsNow);
-  /** The keys opened it: it holds the focus, and the pointer leaving never closes it (review F10). */
+  /** The keys opened it: it holds the focus, and Esc gives the focus back to its entry (review F10). */
   const [popByKey, setPopByKey] = useState(false);
   const memBtn = useRef<HTMLButtonElement>(null);
   const promptuBtn = useRef<HTMLButtonElement>(null);
   const usageBtn = useRef<HTMLButtonElement>(null);
   const settingsBtn = useRef<HTMLButtonElement>(null);
   const limitsBtn = useRef<HTMLButtonElement>(null);
-  const popTimer = useRef(0);
   const [memory, setMemory] = useState<{ loading: boolean; data?: MemoryOut; error?: string }>({ loading: false });
   const [forced, setForced] = useState<string | null>(forcedPattern[sid] ?? null);
   /** The pass was asked for and the host has not shown its dialog yet. */
@@ -390,7 +391,6 @@ export function Composer(p: Props) {
       clearTimeout(s.ghostTimer);
       clearTimeout(s.cardsTimer);
       clearTimeout(s.holdTimer);
-      clearTimeout(popTimer.current);
       doneTyping();
     },
     [],
@@ -483,7 +483,7 @@ export function Composer(p: Props) {
     if (menu) setRailPop(null);
   }, [menu]);
 
-  // The card or the Memory menu closes on a click elsewhere.
+  // What the rail has open closes on a click on the chat: anywhere outside the rail and what it opened.
   useEffect(() => {
     if (!railPop) return;
     const away = (e: MouseEvent) => {
@@ -1120,19 +1120,28 @@ export function Composer(p: Props) {
     setMemory((m) => ({ ...m, loading: true, error: undefined }));
     post({ t: "promptuMemory" });
   };
-  /** Promptu's card and the Usage card open on hover and stay while the pointer is on the icon or the card (95, 99). */
-  const openHover = (kind: "promptu" | "usage", byKey = false) => {
-    clearTimeout(popTimer.current);
-    if (railPop !== kind || byKey) setPopByKey(byKey);
+  /**
+   * Every entry that opens something beside the rail works one way (the
+   * owner's call, 2026-11-29): a click opens it and it stays, whatever the
+   * pointer does; a click on the same entry closes it, on another entry
+   * switches to that one. A click on the chat or Esc closes it too.
+   */
+  const toggleRail = (kind: RailKind, byKey: boolean) => {
+    setMenu(null);
+    if (railPop === kind) {
+      setRailPop(null);
+      setPopByKey(false);
+      return;
+    }
+    setPopByKey(byKey);
     setRailPop(kind);
+    if (kind === "memory") loadMemory();
   };
-  const leaveHover = (kind: "promptu" | "usage") => {
-    clearTimeout(popTimer.current);
-    if (popByKey) return;
-    popTimer.current = window.setTimeout(() => setRailPop((x) => (x === kind ? null : x)), 300);
+  /** An entry that opens nothing beside the rail (the 💬) still closes what is open there, as another entry's click does. */
+  const closeRail = () => {
+    setRailPop(null);
+    setPopByKey(false);
   };
-  const openPromptu = (byKey = false) => openHover("promptu", byKey);
-  const leavePromptu = () => leaveHover("promptu");
   /** Esc in a pop: closed, the focus back on the entry that opened it when the keys did, else in the draft. */
   const closePop = () => {
     const back = popByKey ? (railPop === "memory" ? memBtn.current : railPop === "usage" ? usageBtn.current : railPop === "settings" ? settingsBtn.current : railPop === "limits" ? limitsBtn.current : promptuBtn.current) : ta.current;
@@ -1309,18 +1318,16 @@ export function Composer(p: Props) {
       {p.rail &&
         createPortal(
           <>
-            <div class={`rail-col ${railPop ? "popped" : ""}`} onKeyDown={railKeys}>
+            <div class="rail-col" onKeyDown={railKeys}>
               <RailEntry
                 icon="usage"
                 label="Usage"
                 cls={`usage ${usageLevel(p.usage, usageNow)}`}
-                title={`Claude plan usage: ${usageSummary(p.usage, usageNow)} — hover for its card`}
+                title={`Claude plan usage: ${usageSummary(p.usage, usageNow)} — click for its card`}
                 ariaLabel={`Usage — ${usageSummary(p.usage, usageNow)}`}
                 expanded={railPop === "usage"}
                 btnRef={usageBtn}
-                onClick={(byKey) => openHover("usage", byKey)}
-                onEnter={() => openHover("usage")}
-                onLeave={() => leaveHover("usage")}
+                onClick={(byKey) => toggleRail("usage", byKey)}
               />
               <RailEntry
                 icon="memory"
@@ -1330,7 +1337,7 @@ export function Composer(p: Props) {
                 ariaLabel={p.memoryPass?.due ? "Memory — a memory pass is due" : undefined}
                 expanded={railPop === "memory"}
                 btnRef={memBtn}
-                onClick={(byKey) => (railPop === "memory" ? setRailPop(null) : (setPopByKey(byKey), setRailPop("memory"), loadMemory()))}
+                onClick={(byKey) => toggleRail("memory", byKey)}
               />
               <RailEntry
                 icon="promptu"
@@ -1346,14 +1353,12 @@ export function Composer(p: Props) {
                   !p.promptu?.available
                     ? "Promptu is not installed here"
                     : !p.promptu.enabled
-                      ? "Promptu is off — hover for its card"
+                      ? "Promptu is off — click for its card"
                       : lit
                         ? `Enter runs Promptu on this prompt${forced ? ` as ${forced}` : ""}; the result comes back to the draft`
-                        : "Promptu runs on the first prompt of a task; replies go as typed — hover for its card"
+                        : "Promptu runs on the first prompt of a task; replies go as typed — click for its card"
                 }
-                onClick={(byKey) => openPromptu(byKey)}
-                onEnter={() => openPromptu()}
-                onLeave={leavePromptu}
+                onClick={(byKey) => toggleRail("promptu", byKey)}
               />
               <RailEntry icon="library" label="Library" cls="library" title="Library" btnRef={libBtn} disabled={!library.length} onClick={() => (setMenu(menu === "library" ? null : "library"), ta.current?.focus())} />
               <RailEntry
@@ -1375,7 +1380,7 @@ export function Composer(p: Props) {
                 pressed={aside}
                 disabled={!p.canAsk}
                 title={p.canAsk ? (aside ? "Side question mode: Enter asks aside — click or Esc to leave" : "Side question (/btw) — answered beside the chat, not added to it") : "Side questions need a conversation this window runs: send it a message first"}
-                onClick={toggleAside}
+                onClick={() => (closeRail(), toggleAside())}
               />
               <RailEntry
                 icon="limits"
@@ -1386,7 +1391,7 @@ export function Composer(p: Props) {
                 ariaLabel={limits.title}
                 expanded={railPop === "limits"}
                 btnRef={limitsBtn}
-                onClick={(byKey) => (railPop === "limits" ? setRailPop(null) : (setPopByKey(byKey), setRailPop("limits")))}
+                onClick={(byKey) => toggleRail("limits", byKey)}
               />
               <RailEntry
                 icon="settings"
@@ -1396,7 +1401,7 @@ export function Composer(p: Props) {
                 ariaLabel={gear.title}
                 expanded={railPop === "settings"}
                 btnRef={settingsBtn}
-                onClick={(byKey) => (railPop === "settings" ? setRailPop(null) : (setPopByKey(byKey), setRailPop("settings")))}
+                onClick={(byKey) => toggleRail("settings", byKey)}
               />
             </div>
             {railPop === "promptu" && p.promptu && (
@@ -1409,14 +1414,12 @@ export function Composer(p: Props) {
                   else delete forcedPattern[sid];
                   setForced(name);
                 }}
-                onEnter={() => clearTimeout(popTimer.current)}
-                onLeave={leavePromptu}
                 focusIn={popByKey}
                 onClose={closePop}
               />
             )}
             {railPop === "memory" && <MemoryPanel mem={memory} pass={p.memoryPass} onRefresh={loadMemory} focusIn={popByKey} onClose={closePop} />}
-            {railPop === "usage" && <UsageCard usage={p.usage} focusIn={popByKey} onClose={closePop} onEnter={() => clearTimeout(popTimer.current)} onLeave={() => leaveHover("usage")} />}
+            {railPop === "usage" && <UsageCard usage={p.usage} focusIn={popByKey} onClose={closePop} />}
             {railPop === "limits" && <LimitsPanel state={p.settings.state} ours={p.settings.ours} focusIn={popByKey} onClose={closePop} />}
             {railPop === "settings" && <SettingsPanel state={p.settings.state} ours={p.settings.ours} focusIn={popByKey} onClose={closePop} lift={lift} />}
           </>,

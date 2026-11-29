@@ -3713,6 +3713,83 @@ const shiftTab = async () => {
   await settle();
 };
 const promptuPosts = async (op) => (await posts()).filter((p) => p.t === "promptu" && (!op || p.op === op));
+/** A click as the owner's mouse makes it: the pointer moves onto the element, then down and up, so mousedown, mouseup and click all fire. */
+const pointerClick = async (sel, txt) => {
+  await hover(sel, txt);
+  await wd("POST", `${S}/actions`, { actions: [{ type: "pointer", id: "mouse", parameters: { pointerType: "mouse" }, actions: [{ type: "pointerDown", button: 0 }, { type: "pointerUp", button: 0 }] }] });
+  await settle();
+};
+/** A click on the chat, away from the rail and what it opened. */
+const clickChat = () => pointerClick(".timeline");
+/** The rail's card on screen: its class, or null. */
+const railCard = () => exec("const c=document.querySelector('.rail .rail-pop'); return c ? [...c.classList].filter((x) => x !== 'rail-pop' && x !== 'settings-pop').join(' ') || 'settings-pop' : null");
+
+await check("every rail entry that opens a card opens it on a click and keeps it: the pointer on the rail shows the names, over an open card too, and opens nothing; the same name again, another name, the 📚, the 💬 or a click on the chat closes it (the owner's call, 2026-11-29)", async () => {
+  try {
+    await fresh();
+    await send([PSTATE()]);
+    if (await railCard()) await clickChat();
+    assert.equal(await railCard(), null);
+    const width = () => exec("return Math.round(document.querySelector('.rail-col').getBoundingClientRect().width)");
+    const ENTRIES = [
+      ["usage", "usage-card"],
+      ["memory", "memory-pop"],
+      ["promptu", "promptu-card"],
+      ["limits", "limits-pop"],
+      ["settings", "settings-pop"],
+    ];
+    for (const [entry, card] of ENTRIES) {
+      await exec("document.querySelector('.composer textarea').focus()");
+      await hover(`.rail .rail-entry.${entry}`);
+      await sleep(200);
+      assert.equal(await railCard(), null, `${entry}: the pointer opens nothing`);
+      await pointerClick(`.rail .rail-entry.${entry}`);
+      assert.equal(await railCard(), card, `${entry}: a click opens it`);
+      assert.equal(await focused(), "TEXTAREA", `${entry}: a click leaves the focus in the draft`);
+      assert.equal(await exec("return document.querySelector(arguments[0]).getAttribute('aria-expanded')", [`.rail .rail-entry.${entry}`]), "true");
+      await sleep(200);
+      assert.equal(await width(), 140, `${entry}: the names still show over the open card`);
+      await mouseAway();
+      await sleep(500);
+      assert.equal(await railCard(), card, `${entry}: the pointer leaving keeps it`);
+      assert.equal(await width(), 30, `${entry}: folded again once the pointer is off the rail`);
+      await pointerClick(`.rail .rail-entry.${entry}`);
+      assert.equal(await railCard(), null, `${entry}: the same name again closes it`);
+      await pointerClick(`.rail .rail-entry.${entry}`);
+      await clickChat();
+      assert.equal(await railCard(), null, `${entry}: a click on the chat closes it`);
+    }
+    // Another name switches, and a click inside the card keeps it.
+    await pointerClick(".rail .rail-entry.usage");
+    await pointerClick(".rail .rail-entry.memory");
+    assert.equal(await railCard(), "memory-pop", "another name switches to its card");
+    await pointerClick(".memory-pop .mem-head");
+    assert.equal(await railCard(), "memory-pop", "a click inside the card keeps it");
+    await pointerClick(".rail .rail-entry.promptu");
+    assert.equal(await railCard(), "promptu-card");
+    // The 💬 opens nothing beside the rail, and its click still closes what is open there.
+    await send([sent("first"), { t: "event", e: { type: "user", message: { role: "user", content: [{ type: "text", text: "first" }] }, parent_tool_use_id: null } }]);
+    if (!(await railCard())) await pointerClick(".rail .rail-entry.promptu");
+    await pointerClick(".rail .rail-entry.btw");
+    assert.equal(await railCard(), null, "the 💬 closes it");
+    await pointerClick(".rail .rail-entry.btw");
+    // The 📚's menu opening closes it as well.
+    await pointerClick(".rail .rail-entry.limits");
+    await pointerClick(".rail .rail-entry.library");
+    assert.equal(await railCard(), null, "the 📚 closes it");
+    assert.equal((await text(".menu.library")).length, 1, "and opens its own menu");
+    await pointerClick(".rail .rail-entry.library");
+    assert.equal((await text(".menu.library")).length, 0, "the 📚 again closes its menu");
+    // Esc still closes it.
+    await pointerClick(".rail .rail-entry.usage");
+    await exec("document.querySelector('.composer textarea').focus()");
+    await keys(ESC_KEY);
+    assert.equal(await railCard(), null, "Esc closes it");
+    await shot("rail-click-lock");
+  } finally {
+    await send([PROMPTU_OFF]);
+  }
+});
 
 await check("the rail: Memory, Promptu, the 📚, the 💡, the 💬 and the settings gear down the chat's left edge, folded to their icons until the pointer is on it, which shows their names over the timeline without moving it; the 💡 and 📚 left the input's bar (94, EMB-164)", async () => {
   await fresh();
@@ -3780,11 +3857,11 @@ await check("Promptu's icon lights when the next Enter runs the pass: at a task 
     await send([PSTATE(), sent("first"), { t: "event", e: { type: "user", message: { role: "user", content: [{ type: "text", text: "first" }] }, parent_tool_use_id: null } }]);
     await type("and now the tests");
     assert.equal(await isLit(), false, "a reply");
-    // The card: hover opens it, a forced pattern lights the icon for the next prompt.
+    // The card: a click opens it, a forced pattern lights the icon for the next prompt.
     await exec("document.querySelector('.composer textarea').focus()");
-    await hover(".rail .rail-entry.promptu");
-    assert.equal((await text(".promptu-card")).length, 1, "hover opens the card");
-    assert.equal(await focused(), "TEXTAREA", "a hover never takes the focus from the draft (review F10)");
+    await pointerClick(".rail .rail-entry.promptu");
+    assert.equal((await text(".promptu-card")).length, 1, "a click opens the card");
+    assert.equal(await focused(), "TEXTAREA", "a click never takes the focus from the draft (review F10)");
     const card = (await text(".promptu-card"))[0];
     assert.ok(card.includes("Promptu on") && card.includes("Quick mode") && card.includes("Pattern for the next prompt"), card);
     assert.deepEqual(await text(".promptu-card select option"), ["Auto — Promptu picks", "debug-failure", "handoff", "implement-issue"]);
@@ -3799,7 +3876,9 @@ await check("Promptu's icon lights when the next Enter runs the pass: at a task 
     assert.deepEqual((await posts()).filter((p) => p.t === "promptuSettings"), [{ t: "promptuSettings", quick: true }, { t: "promptuSettings", enabled: false }]);
     await mouseAway();
     await sleep(500);
-    assert.equal((await text(".promptu-card")).length, 0, "it closes when the pointer leaves");
+    assert.equal((await text(".promptu-card")).length, 1, "the pointer leaving keeps it");
+    await clickChat();
+    assert.equal((await text(".promptu-card")).length, 0, "a click on the chat closes it");
     // By the keys: Enter on the icon opens the card with the focus in it; the pointer leaving keeps it; Esc gives the focus back.
     await exec("document.querySelector('.rail .rail-entry.promptu').focus()");
     await keys("\uE007");
@@ -3826,10 +3905,9 @@ await check("the card's weekly line shows last run, next run, a run in progress 
   const marked = () => exec("return document.querySelector('.rail .rail-entry.promptu').classList.contains('waits')");
   const line = async () => {
     await exec("document.querySelector('.composer textarea').focus()");
-    await hover(".rail .rail-entry.promptu");
+    await pointerClick(".rail .rail-entry.promptu");
     const t = await text(".promptu-card .promptu-week");
-    await mouseAway();
-    await sleep(500);
+    await clickChat();
     return t;
   };
   try {
@@ -3861,12 +3939,9 @@ await check("a click on the card's weekly line asks to open the sheet when one w
   const open = async (state) => {
     await send([PSTATE(state)]);
     await exec("document.querySelector('.composer textarea').focus()");
-    await hover(".rail .rail-entry.promptu");
+    await pointerClick(".rail .rail-entry.promptu");
   };
-  const away = async () => {
-    await mouseAway();
-    await sleep(500);
-  };
+  const away = clickChat;
   try {
     await fresh();
     await open({ week: WEEK });
@@ -4227,7 +4302,7 @@ await check("the 💡 offers no context-handling card: a background, compact or 
   assert.equal((await text(".bulb .count")).length, 0, "nothing lit");
 });
 
-await check("the Usage icon: the plan's session and weekly share with their resets, amber from 70 %, red from 90 % or a limit hit; its card on hover (99)", async () => {
+await check("the Usage icon: the plan's session and weekly share with their resets, amber from 70 %, red from 90 % or a limit hit; its card on a click (99)", async () => {
   await fresh();
   const level = () => exec("const b=document.querySelector('.rail .rail-entry.usage'); return ['none','ok','amber','red'].find((l) => b.classList.contains(l))");
   const name = () => exec("return document.querySelector('.rail .rail-entry.usage').getAttribute('aria-label')");
@@ -4239,53 +4314,48 @@ await check("the Usage icon: the plan's session and weekly share with their rese
   await send([reading(0.42, 0.61)]);
   assert.equal(await level(), "ok");
   assert.equal(await name(), "Usage — session 42 %, weekly 61 %");
-  await hover(".rail .rail-entry.usage");
+  await pointerClick(".rail .rail-entry.usage");
   const card = (await text(".usage-card"))[0];
   assert.ok(card.includes("Session (5 hours)") && card.includes("42 % used") && card.includes("resets in 3h") && card.includes("Weekly") && card.includes("61 % used") && card.includes("resets in 2d"), card);
   assert.deepEqual((await text(".usage-reset")).map((t) => t.replace(/^.*· /, "")), ["reported just now", "reported 12 min ago"], "each window with its own age (review F15)");
   assert.deepEqual(await exec("return [...document.querySelectorAll('.usage-bar > span')].map((s) => s.style.width)"), ["42%", "61%"]);
   await shot("usage-card");
-  await mouseAway();
-  await sleep(500);
-  assert.equal((await text(".usage-card")).length, 0, "it closes when the pointer leaves");
+  await clickChat();
+  assert.equal((await text(".usage-card")).length, 0, "a click on the chat closes it");
   await send([reading(0.69, 0.7)]);
   assert.equal(await level(), "amber", "70 % of either window");
   await send([reading(0.9, 0.2)]);
   assert.equal(await level(), "red", "90 %");
   await send([reading(0.2, 0.2, { status: "rejected", limit: "seven_day", resetsAt: now + 50 * 3600 })]);
   assert.equal(await level(), "red", "a limit hit");
-  await hover(".rail .rail-entry.usage");
+  await pointerClick(".rail .rail-entry.usage");
   assert.ok((await text(".usage-card .warn"))[0].includes("You've hit your weekly limit"));
-  await mouseAway();
-  await sleep(500);
+  await clickChat();
   // A per-model weekly limit is a line of its own, never the Weekly window, and never colours the icon (review F16).
   await send([reading(0.2, 0.3, { models: { seven_day_opus: { used: 0.95, resetsAt: now + 50 * 3600, at: Date.now() } } })]);
   assert.equal(await level(), "ok");
   assert.equal(await name(), "Usage — session 20 %, weekly 30 %");
-  await hover(".rail .rail-entry.usage");
+  await pointerClick(".rail .rail-entry.usage");
   assert.deepEqual((await text(".usage-card .usage-head > span")), ["Session (5 hours)", "Weekly", "Weekly · Opus only"]);
   assert.ok((await text(".usage-card .usage-row"))[2].includes("95 % used"));
   assert.ok((await text(".usage-card .usage-note"))[0].includes("a per-model line never colours it"));
-  await mouseAway();
-  await sleep(500);
+  await clickChat();
   await send([reading(0.2, 0.3, { status: "rejected", limit: "seven_day_opus", resetsAt: now + 50 * 3600, models: { seven_day_opus: { used: 1, resetsAt: now + 50 * 3600, at: Date.now() } } })]);
   assert.equal(await level(), "ok", "the Opus limit hit: not red");
-  await hover(".rail .rail-entry.usage");
+  await pointerClick(".rail .rail-entry.usage");
   assert.ok((await text(".usage-card .warn"))[0].includes("You've hit your weekly Opus limit"), "the card still says it");
-  await mouseAway();
-  await sleep(500);
+  await clickChat();
   // A window past its reset counts as reset (review F14): the session's 95 % from before it lights nothing.
   const win = (used, resetsAt, ago = 0) => ({ used, resetsAt, at: Date.now() - ago });
   await send([{ t: "usage", usage: { session: win(0.95, now - 60, 3 * 3600e3), weekly: win(0.3, now + 50 * 3600), status: "allowed", limit: "five_hour", resetsAt: now - 60, grace: false, at: Date.now() } }]);
   assert.equal(await level(), "ok", "the week's 30 % is what holds");
   assert.equal(await name(), "Usage — session reset, weekly 30 %");
-  await hover(".rail .rail-entry.usage");
+  await pointerClick(".rail .rail-entry.usage");
   const rows = await text(".usage-card .usage-row");
   assert.ok(/Session \(5 hours\)\s*reset/.test(rows[0]) && rows[0].includes("reset at") && rows[0].includes("next reply reports it again"), rows[0]);
   assert.equal(await exec("return document.querySelector('.usage-card .usage-row').classList.contains('none')"), true, "grey");
   assert.equal(await exec("return document.querySelector('.usage-bar > span').style.width"), "0%");
-  await mouseAway();
-  await sleep(500);
+  await clickChat();
   // At the reset the icon greys by itself; with no window left it is as before any reading (P17).
   const soon = Math.floor(Date.now() / 1000) + 2;
   await send([{ t: "usage", usage: { session: win(0.95, soon), weekly: win(0.2, soon), status: "allowed", limit: "five_hour", resetsAt: soon, grace: false, at: Date.now() } }]);

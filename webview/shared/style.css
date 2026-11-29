@@ -2243,7 +2243,8 @@ a.ref:hover {
    names over the timeline, never moving it. The icons sit at the bottom,
    beside the input whose draft they work on, and Usage alone at the top, as
    it is about the account (the owner's P16); what one opens sits beside
-   the rail, and while it is open the rail stays folded. */
+   the rail, and the pointer on the rail still unfolds the names, over the
+   open card's edge, so a click on a name closes or switches it. */
 .rail {
   position: relative;
   flex: 0 0 30px;
@@ -2268,7 +2269,8 @@ a.ref:hover {
 body.in-editor .rail-col {
   background: var(--vscode-editor-background);
 }
-.rail-col:hover:not(.popped) {
+.rail-col:hover {
+  z-index: 25;
   width: 140px;
   border-right: 1px solid var(--border);
   box-shadow: 2px 0 8px var(--vscode-widget-shadow, rgba(0, 0, 0, 0.3));
@@ -2326,7 +2328,7 @@ body.in-editor .rail-col {
 .rail-label {
   opacity: 0;
 }
-.rail-col:hover:not(.popped) .rail-label {
+.rail-col:hover .rail-label {
   opacity: 1;
 }
 .rail-entry .count {
