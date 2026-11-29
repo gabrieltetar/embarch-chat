@@ -10,6 +10,7 @@ export * from "./containerLogin";
 export * from "./loginState";
 export * from "./loginAccount";
 export * from "./loginGate";
+export * from "./signIn";
 export * from "./wire/host";
 export * from "./wire/chat";
 export * from "./startupProbe";

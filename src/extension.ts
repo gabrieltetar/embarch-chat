@@ -43,7 +43,9 @@ import { readContainerLogin } from "./containerLogin";
 import { LOGIN_STATE_PATH, RELOAD_LABEL, mirrorWindow, pickNotice, resolveChatLogin, updateLoginState } from "./loginState";
 import { ACCOUNT_POLL_MS, accountFile, credentialsFile, loginItem, readAccount } from "./loginAccount";
 import { haikuEnv } from "./assistant/haiku";
-import { LoginGate, warmUp } from "./loginGate";
+import { LoginGate, loginDir, warmUp } from "./loginGate";
+import { LoginView, SignIns, isSignedOutText, signInCommand } from "./signIn";
+import * as os from "os";
 import { StartupProbes } from "./startupProbe";
 import { isSessionId } from "./wire/transcript";
 import { appendTitle, forkPoint, historyUpTo } from "./wire/history";
@@ -160,6 +162,10 @@ export function activate(context: vscode.ExtensionContext): void {
     }
   };
 
+  // The logins whose sign-in has expired (125): their chats show a card with Sign in again.
+  const signIns = new SignIns({ log });
+  context.subscriptions.push({ dispose: () => signIns.dispose() });
+
   const loginStatus = vscode.window.createStatusBarItem("embarchChat.login", vscode.StatusBarAlignment.Right);
   loginStatus.name = "EmbArch Chat login";
   loginStatus.command = "embarchChat.pickLogin";
@@ -180,7 +186,11 @@ export function activate(context: vscode.ExtensionContext): void {
   // outside the workspace, and the CLI replaces those files rather than
   // writing them in place: polled by path, which outlives the replacement.
   let watchedLogins: string[] = [];
-  const onLoginFile = () => refreshLoginStatus();
+  const onLoginFile = () => {
+    refreshLoginStatus();
+    // The settings menu's Login section names the account in the chat's login (125).
+    signIns.emit("changed", "");
+  };
   const watchLogins = () => {
     for (const f of watchedLogins) fs.unwatchFile(f, onLoginFile);
     const logins = Object.values(cfg().logins);
@@ -235,7 +245,13 @@ export function activate(context: vscode.ExtensionContext): void {
   /** Whether a chat is open (`isOpen` below): a bridge started at startup holds its process only then (100). */
   let openNow: (sid: string) => boolean = () => false;
   // One warm-up per login while its token is due (105): chats' processes wait on it, Haiku's calls skip it.
-  const loginGate = new LoginGate({ warm: (env) => warmUp(cfg().claudePath, env), log });
+  // A login whose sign-in has expired (125) gets none: only a new sign-in mends it, and its chats show the card.
+  const loginGate = new LoginGate({
+    warm: (env) => warmUp(cfg().claudePath, env),
+    log,
+    signedOut: (dir) => signIns.expired(dir),
+    failed: (dir, err) => isSignedOutText(err) && signIns.mark(dir, err),
+  });
   // What a chat's settings menu shows before its first message (EMB-164): one short claude per login and folder.
   const probes = new StartupProbes(() => ({ claudePath: cfg().claudePath, log, gate: (env) => loginGate.wait(env) }));
   chats = new ChatManager(() => ({
@@ -250,10 +266,63 @@ export function activate(context: vscode.ExtensionContext): void {
     container: chatContainer,
     gate: (env) => loginGate.wait(env),
     recover: (env) => loginGate.recover(env),
+    signedOut: (env) => signIns.mark(loginDir(env), "a chat's turn"),
     seed: cfg().startupProbe ? (chat, env) => probes.get(env, chat.opts.cwd, (info) => chat.seedStartup(info)) : undefined,
     limits: () => cfg().limits,
   }));
   const manager = chats;
+
+  // ------------------------------------------------------------ sign in again (125)
+
+  /** A chat's login: its folder, its name in the settings, and the `CLAUDE_CONFIG_DIR` it runs with. Null for a container login. */
+  const chatLoginOf = (rec: ChatRecord): { dir: string; label: string; configDir: string | undefined } | null => {
+    if (rec.chat.opts.container) return null;
+    const env = rec.chat.opts.env ?? chatEnv();
+    const dir = path.resolve(loginDir(env));
+    const configDir = env.CLAUDE_CONFIG_DIR || undefined;
+    const named = Object.entries(cfg().logins).find(([, l]) => !l.container && path.resolve(l.configDir ? expandHome(l.configDir) : path.join(os.homedir(), ".claude")) === dir);
+    return { dir, label: named?.[0] ?? (configDir ? path.basename(dir) : "default"), configDir };
+  };
+  const accountWords = (a: { email: string; org: string | null } | null) => (a ? (a.org ? `${a.email} (${a.org})` : a.email) : null);
+  const loginView = (rec: ChatRecord): LoginView | null => {
+    const l = chatLoginOf(rec);
+    if (!l) return null;
+    const account = readAccount(l.configDir);
+    const sameAs = account
+      ? Object.entries(cfg().logins)
+          .filter(([name, o]) => name !== l.label && !o.container && readAccount(o.configDir)?.key === account.key)
+          .map(([name]) => name)
+      : [];
+    return { label: l.label, account: accountWords(account), sameAs, expired: signIns.expired(l.dir), signing: signIns.signing(l.dir) };
+  };
+  /** One terminal per login: a second click closes the first, if the owner has not. */
+  const signInTerminals = new Map<string, vscode.Terminal>();
+  const signIn = (rec: ChatRecord) => {
+    const l = chatLoginOf(rec);
+    if (!l) return;
+    signInTerminals.get(l.dir)?.dispose();
+    // The login's own folder, or none for the CLI's default: claude-login keeps a folder the caller chose (106).
+    const t = vscode.window.createTerminal({ name: `Sign in: ${l.label}`, cwd: os.homedir(), env: { CLAUDE_CONFIG_DIR: l.configDir ?? null } });
+    signInTerminals.set(l.dir, t);
+    t.show(false);
+    t.sendText(signInCommand(cfg().claudePath));
+    log(`login ${l.dir}: sign-in started in a terminal`);
+    signIns.started(l.dir);
+  };
+  // Signed in: each chat a turn of which ended on the expiry says so, and sends the message it stopped (125).
+  signIns.on("signedIn", (dir: string) => {
+    for (const rec of manager.records.values()) {
+      if (!rec.ours || !rec.chat.waitsOnSignIn || chatLoginOf(rec)?.dir !== dir) continue;
+      const v = loginView(rec);
+      rec.chat.afterSignIn(v ? `${v.label} is ${v.account ?? "signed in"}` : "the login is signed in");
+    }
+  });
+  // A turn on a marked login that answered: it was not signed out after all, or is no longer.
+  manager.on("turn", (sid: string, result: { is_error?: unknown; result?: unknown }) => {
+    const rec = manager.get(sid);
+    const l = rec && chatLoginOf(rec);
+    if (l && !result?.is_error && !isSignedOutText(typeof result?.result === "string" ? result.result : null)) signIns.answered(l.dir);
+  });
   // Asked once as the window starts, so the first chat's menu is filled when it opens.
   if (cfg().startupProbe) for (const f of folders().slice(0, 1)) probes.get(spawnEnv(), f, () => undefined);
   deskService = new DeskService(() => client, manager, folders, log);
@@ -345,6 +414,9 @@ export function activate(context: vscode.ExtensionContext): void {
     endings,
     closeWindow: () => closeWindow(),
     finish: (itemId) => void finishItem(itemId),
+    signIns,
+    loginView,
+    signIn,
     chats: manager,
     desk,
     diff,

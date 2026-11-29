@@ -18,6 +18,7 @@ import { Link } from "../shared/link";
 import { LiveMarkdown, Markdown } from "../shared/markdown";
 import type { ChatView, Header, HostToChat, MentionItem } from "../shared/protocol";
 import type { ChatEnding } from "../../src/ending";
+import type { LoginView } from "../../src/signIn";
 import type { Chip, PastPrompt } from "../../src/assistant/edits";
 import type { LibraryEntry } from "../../src/library/entries";
 import { duration, vscodeApi } from "../shared/vscode";
@@ -87,6 +88,31 @@ function EndBanner({ ending }: { ending: ChatEnding }) {
       </div>
       <button class="primary" onClick={() => post({ t: "finish" })}>
         Finish
+      </button>
+    </div>
+  );
+}
+
+/**
+ * The chat's login can no longer be used (decision 125): on top of the chat
+ * until it is signed in again, with the one button that opens the sign-in.
+ * It goes by itself once the login's credentials are written again.
+ */
+function SignInBanner({ login }: { login: LoginView }) {
+  return (
+    <div class="ending signin" role="alert">
+      <div class="ending-text">
+        <div>
+          The <b>{login.label}</b> login's sign-in has expired: Claude cannot answer until you sign in again.
+        </div>
+        {login.signing && (
+          <div class="muted">
+            Finish it in the terminal "Sign in: {login.label}". This goes once you are signed in, and the message the expiry stopped goes again.
+          </div>
+        )}
+      </div>
+      <button class="primary" onClick={() => post({ t: "signIn" })}>
+        {login.signing ? "Start again" : "Sign in again"}
       </button>
     </div>
   );
@@ -268,6 +294,9 @@ function App() {
           return;
         case "ending":
           setModel((x) => (x.view && x.state?.sessionId === m.sid ? { ...x, view: { ...x.view, ending: m.ending } } : x));
+          return;
+        case "login":
+          setModel((x) => (x.view && x.state?.sessionId === m.sid ? { ...x, view: { ...x.view, login: m.login } } : x));
           return;
         case "empty":
           live.current = null;
@@ -548,6 +577,7 @@ function App() {
     <div class="chat" data-vscode-context={view.ours ? JSON.stringify({ webviewSection: "embarchChat", sid: state.sessionId }) : undefined}>
       <HeaderBar h={model.header} state={state} view={view} />
       {view.ending && <EndBanner ending={view.ending} />}
+      {view.login?.expired && !view.readOnly && !ended && <SignInBanner login={view.login} />}
       {/* Inert while Promptu's run holds the chat (96; review F4): its dialog's, or Quick mode's with none. */}
       <div class="body" inert={!!pv && !view.readOnly}>
         {/* A toolbar of its own, named, ↑/↓ between its entries (94; review F9). */}
@@ -633,7 +663,7 @@ function App() {
               promptuView={pv}
               usage={usage}
               memoryPass={memoryPass}
-              settings={{ state, ours: view.ours }}
+              settings={{ state, ours: view.ours, login: view.login }}
               onCommand={(text) => localCommand(text, live.current) || (view.ours && footerCommand(text))}
               onSend={(text, opts) => {
                 stick.current = true;

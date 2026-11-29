@@ -63,6 +63,10 @@ export interface GateDeps {
   /** One warm-up call under `env`, settled once its process has exited: its error, or null. */
   warm: (env: NodeJS.ProcessEnv) => Promise<string | null>;
   log: (line: string) => void;
+  /** Whether the login's sign-in has expired (125): no warm-up can mend it, so none runs and nothing waits. */
+  signedOut?: (dir: string) => boolean;
+  /** A warm-up ended on an error: the CLI's words, for a sign-in that has expired (125). */
+  failed?: (dir: string, error: string) => void;
   /** For tests: the token's expiry, the clock, the waits. */
   expiry?: (dir: string) => number | null;
   now?: () => number;
@@ -96,23 +100,27 @@ export class LoginGate {
     p = this.deps
       .warm(env)
       .catch((e: Error) => e.message)
-      .then((err) => this.deps.log(`login ${dir}: warm-up ${err ? `failed (${err})` : "done"} in ${Date.now() - t0} ms, token ${this.due(dir) ? "still due" : "fresh"}`))
+      .then((err) => {
+        this.deps.log(`login ${dir}: warm-up ${err ? `failed (${err})` : "done"} in ${Date.now() - t0} ms, token ${this.due(dir) ? "still due" : "fresh"}`);
+        if (err) this.deps.failed?.(dir, err);
+      })
       .finally(() => this.running.delete(dir));
     this.running.set(dir, p);
     return p;
   }
 
-  /** What a chat's process waits on before it spawns: null when nothing is due, else the warm-up, for at most GATE_MAX_MS. */
+  /** What a chat's process waits on before it spawns: null when nothing is due or the sign-in has expired (125), else the warm-up, for at most GATE_MAX_MS. */
   wait(env: NodeJS.ProcessEnv): Promise<void> | null {
     const dir = loginDir(env);
+    if (this.deps.signedOut?.(dir)) return null;
     if (!this.running.has(dir) && !this.due(dir)) return null;
     return Promise.race([this.warm(env), delay(this.deps.maxWaitMs ?? GATE_MAX_MS)]);
   }
 
-  /** Whether a Haiku call is skipped: the token is due, or its warm-up runs. A due token starts the warm-up. */
+  /** Whether a Haiku call is skipped: the token is due, its warm-up runs, or its sign-in has expired (125). A due token starts the warm-up, unless its sign-in has expired. */
   quiet(env: NodeJS.ProcessEnv): boolean {
     const dir = loginDir(env);
-    if (this.running.has(dir)) return true;
+    if (this.running.has(dir) || this.deps.signedOut?.(dir)) return true;
     if (!this.due(dir)) return false;
     void this.warm(env);
     return true;

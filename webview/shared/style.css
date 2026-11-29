@@ -1548,6 +1548,16 @@ body.vscode-high-contrast-light .on {
   gap: 6px;
   padding: 2px 8px;
 }
+/* The settings menu's Login section (125): the login, then its account or that its sign-in expired. */
+.login-row {
+  padding: 2px 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.login-row .err {
+  color: var(--err);
+}
 .mcp-row {
   display: flex;
   align-items: center;
@@ -2768,6 +2778,13 @@ body.in-editor .rail-col {
 }
 .ending.unfinished .ending-text {
   color: var(--warn);
+}
+/* A login whose sign-in has expired (125): on top until it is signed in again. */
+.ending.signin .ending-text > div:first-child {
+  color: var(--err);
+}
+.ending.signin .muted {
+  margin-top: 2px;
 }
 .ending ul {
   margin: 4px 0 0;

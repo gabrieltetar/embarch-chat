@@ -25,12 +25,18 @@
 // binary the running chat keeps the old one until then, and the chat goes
 // on. The window's own server (decision 65) lists too, with nothing to do.
 //
+// Login (decision 125) names the chat's login and the account its folder
+// holds, with Sign in again: the card's button, here at all times, for a
+// sign-in that picked the wrong account. Another login holding the same
+// account is named, as the login item warns of it (106).
+//
 // The gear shows what the menu hides: a red mark when a server or Remote
 // Control failed, its name on hover the mode and the model, tinted in Plan
 // and Ask.
 
 import { useEffect, useState } from "preact/hooks";
 import type { ChatState, McpServer } from "../../src/wire/reducer";
+import type { LoginView } from "../../src/signIn";
 import { MODELS, MODES } from "../shared/protocol";
 import { vscodeApi } from "../shared/vscode";
 import { RailPop } from "./rail";
@@ -277,12 +283,29 @@ function McpSection({ state }: { state: ChatState }) {
   );
 }
 
+function LoginSection({ login }: { login: LoginView }) {
+  return (
+    <section class="set-sec" aria-label="Login">
+      <div class="pop-head">Login</div>
+      <div class="login-row">
+        <span class="name">{login.label}</span>
+        <span class={`muted ${login.expired ? "err" : ""}`}> · {login.expired ? "sign-in expired" : (login.account ?? "not signed in")}</span>
+      </div>
+      {login.sameAs.length > 0 && <div class="pop-note err">Same account as {login.sameAs.join(" and ")}.</div>}
+      <button class="pop-row" onClick={() => post({ t: "signIn" })} title="A terminal runs claude auth login on this login's folder; pick the account in the browser">
+        Sign in again…
+      </button>
+      {login.signing && <div class="pop-note">Waiting for the sign-in in the terminal "Sign in: {login.label}".</div>}
+    </section>
+  );
+}
+
 /**
  * The settings menu beside the rail: mode, model, Remote Control and, for a
- * chat this window runs, MCP. It stands on the input's row (`lift`, the
+ * chat this window runs, MCP and its login. It stands on the input's row (`lift`, the
  * input's height), so what is typed while it shows stays in sight.
  */
-export function SettingsPanel(p: { state: ChatState; ours: boolean; focusIn: boolean; onClose: () => void; lift: number }) {
+export function SettingsPanel(p: { state: ChatState; ours: boolean; login?: LoginView | null; focusIn: boolean; onClose: () => void; lift: number }) {
   const s = p.state;
   const style = p.lift ? { bottom: `${p.lift + 4}px`, maxHeight: `calc(100% - ${p.lift + 12}px)` } : undefined;
   return (
@@ -295,6 +318,7 @@ export function SettingsPanel(p: { state: ChatState; ours: boolean; focusIn: boo
       <ModelSection state={s} />
       {p.ours && <RemoteSection state={s} />}
       {p.ours && <McpSection state={s} />}
+      {p.ours && p.login && <LoginSection login={p.login} />}
       {s.process !== "running" && <div class="pop-note">Claude is not running: the next message starts it with these.</div>}
     </RailPop>
   );

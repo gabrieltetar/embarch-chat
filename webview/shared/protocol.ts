@@ -19,6 +19,7 @@ import type { PromptuState } from "../../src/promptu/service";
 import type { Usage } from "../../src/usage";
 import type { MemoryPass } from "../../src/memoryPass";
 import type { ChatEnding } from "../../src/ending";
+import type { LoginView } from "../../src/signIn";
 
 /** The chat's card in two lines (decision 18). */
 export interface Header {
@@ -58,6 +59,8 @@ export interface ChatView {
   permDestination?: string;
   /** The issue's end or its blockers, on top of the chat (104); absent: neither. */
   ending?: ChatEnding | null;
+  /** The chat's login (125): the card while its sign-in has expired, and the settings menu's Login section; absent: a container login, or none to show. */
+  login?: LoginView | null;
 }
 
 export type HostToChat =
@@ -66,6 +69,8 @@ export type HostToChat =
   | { t: "header"; header: Header | null }
   /** What the issue's chat shows on top now (104); null: nothing. */
   | { t: "ending"; sid: string; ending: ChatEnding | null }
+  /** The chat's login as it is now (125): signed in again, expired, a sign-in waiting, another account. */
+  | { t: "login"; sid: string; login: LoginView | null }
   | { t: "empty"; warning: string | null }
   | { t: "mentions"; q: string; items: MentionItem[] }
   | { t: "states"; states: Array<{ id: string; name: string; type: string }>; error?: string }
@@ -183,6 +188,8 @@ export type ChatToHost =
   | { t: "newChat" }
   /** An ended chat's Close window (104): this VS Code window closes. */
   | { t: "closeWindow" }
+  /** Sign in again (125): a terminal runs `claude auth login` on the chat's login. */
+  | { t: "signIn" }
   /** An unfinished issue's Finish (104): the desk checks again and posts what the window shows. */
   | { t: "finish" }
   /** The owner's unsent draft of chat `sid`, a moment after the last key: kept by the host for a reload (63). */

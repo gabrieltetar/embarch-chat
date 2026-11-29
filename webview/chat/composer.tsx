@@ -53,6 +53,7 @@ import { IMAGE_TYPES, looksBinary, pasteToMark, pastesIn, rememberPaste, stripIn
 import type { HostToChat, MentionItem, TerminalRef } from "../shared/protocol";
 import type { ChatState } from "../../src/wire/reducer";
 import { SETTINGS_EVENT, SettingsPanel, settingsGear } from "./settings";
+import type { LoginView } from "../../src/signIn";
 import { LimitsPanel, limitsLook } from "./limits";
 import { useNow } from "./clock";
 import { vscodeApi } from "../shared/vscode";
@@ -106,7 +107,7 @@ interface Props {
   /** This chat's Promptu run while one is under way (its dialog shows, or in Quick mode only the icon turns). */
   promptuView: PromptuView | null;
   /** What the settings menu shows and changes (settings.tsx, EMB-164): the chat's state; `ours`: this window runs it. */
-  settings: { state: ChatState; ours: boolean };
+  settings: { state: ChatState; ours: boolean; login?: LoginView | null };
   /** The page's own commands — /copy, /export, /rewind (history.tsx), /mcp, /remote-control (settings.tsx) — answered here: true when taken. */
   onCommand: (text: string) => boolean;
   onSend: (text: string, opts: SendOpts) => void;
@@ -1421,7 +1422,7 @@ export function Composer(p: Props) {
             {railPop === "memory" && <MemoryPanel mem={memory} pass={p.memoryPass} onRefresh={loadMemory} focusIn={popByKey} onClose={closePop} />}
             {railPop === "usage" && <UsageCard usage={p.usage} focusIn={popByKey} onClose={closePop} />}
             {railPop === "limits" && <LimitsPanel state={p.settings.state} ours={p.settings.ours} focusIn={popByKey} onClose={closePop} />}
-            {railPop === "settings" && <SettingsPanel state={p.settings.state} ours={p.settings.ours} focusIn={popByKey} onClose={closePop} lift={lift} />}
+            {railPop === "settings" && <SettingsPanel state={p.settings.state} ours={p.settings.ours} login={p.settings.login} focusIn={popByKey} onClose={closePop} lift={lift} />}
           </>,
           p.rail,
         )}

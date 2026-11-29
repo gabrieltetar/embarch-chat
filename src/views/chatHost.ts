@@ -49,6 +49,7 @@ import type { UsageStore } from "../usageStore";
 import * as fs from "fs";
 import { expandHome } from "../desk/client";
 import type { Endings } from "../ending";
+import type { LoginView, SignIns } from "../signIn";
 import type { MemoryPassConfig } from "../memoryPass";
 import { memoryPassState } from "../memoryPass";
 
@@ -112,6 +113,12 @@ export interface HostCtx {
   closeWindow: () => void;
   /** An unfinished issue's Finish (104): asks the desk to check again; it reports its own failure. */
   finish: (itemId: string) => void;
+  /** The window's logins whose sign-in has expired (125); `changed` also fires when a login's account changes. */
+  signIns: SignIns;
+  /** What a chat shows of its login (125); null for a container login. */
+  loginView: (rec: ChatRecord) => LoginView | null;
+  /** Sign in again (125): a terminal runs `claude auth login` on the chat's login. */
+  signIn: (rec: ChatRecord) => void;
 }
 
 /** The branches and worktrees the linker offers (decision 113), read before a cards call. */
@@ -239,6 +246,11 @@ export class ChatHost implements vscode.Disposable {
   private ending(rec: ChatRecord) {
     return this.ctx.endings.get(headerFor(this.ctx, rec).itemId);
   }
+  /** A login's sign-in or account moved: the page gets its chat's login as it is now (125). */
+  private onLogin = () => {
+    const rec = this.sid ? this.ctx.chats.get(this.sid) : undefined;
+    if (this.ready && rec) this.post({ t: "login", sid: rec.chat.sessionId, login: this.ctx.loginView(rec) });
+  };
   private onDraft = (sid: string) => {
     if (sid === this.sid && this.ready) this.pushDraft();
   };
@@ -293,6 +305,7 @@ export class ChatHost implements vscode.Disposable {
     ctx.chats.on("changed", this.onSnapshotIfView);
     ctx.chats.on("draft", this.onDraft);
     ctx.endings.on("changed", this.onEnding);
+    ctx.signIns.on("changed", this.onLogin);
     ctx.desk.on("changed", this.onDesk);
     ctx.desk.on("refs", this.onRefs);
     ctx.assistant.on("chips", this.onChips);
@@ -355,6 +368,7 @@ export class ChatHost implements vscode.Disposable {
         timestamps: vscode.workspace.getConfiguration("embarchChat").get<boolean>("showMessageTimestamps", false),
         permDestination: this.ctx.remembered.get<string>(DESTINATION_KEY),
         ending: this.ending(rec),
+        login: this.ctx.loginView(rec),
       },
       header: this.header(),
       warning: this.ctx.warning(),
@@ -469,6 +483,9 @@ export class ChatHost implements vscode.Disposable {
       case "closeWindow":
         // Only an ended chat's button: the page asks for nothing else of the window (104).
         if (this.ending(rec)?.kind === "ended") this.ctx.closeWindow();
+        return;
+      case "signIn":
+        this.ctx.signIn(rec);
         return;
       case "finish": {
         const itemId = headerFor(this.ctx, rec).itemId;
@@ -880,6 +897,7 @@ export class ChatHost implements vscode.Disposable {
     this.ctx.chats.off("changed", this.onSnapshotIfView);
     this.ctx.chats.off("draft", this.onDraft);
     this.ctx.endings.off("changed", this.onEnding);
+    this.ctx.signIns.off("changed", this.onLogin);
     this.ctx.desk.off("changed", this.onDesk);
     this.ctx.desk.off("refs", this.onRefs);
     this.ctx.assistant.off("chips", this.onChips);

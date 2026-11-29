@@ -19,6 +19,7 @@ import type { AppliedSettings, ContextUsage, ModelInfo, PermissionDecision, Wire
 import { DIALOG_CANCELLED, answerable, unansweredNote } from "./dialogs";
 import { Destination, PlanComment, alwaysPermissions, planFeedback } from "./cards";
 import { isRefreshLockError } from "../loginGate";
+import { isSignInError } from "../signIn";
 import { ContainerLogin, containerDownLine, containerEnv, containerProjectsRoot, containerWorkdir } from "../containerLogin";
 import { DEFAULT_LIMIT_PREFS, LimitPrefs, LimitWait, MAX_FRUITLESS, RESET_SLACK_MS, RateLimitInfo, WAIT_TICK_MS, continueText, limitHitOf, limitName, limitReply, rateLimitOf, sendAt } from "../afterLimit";
 
@@ -56,10 +57,21 @@ export interface ChatOptions {
   gate?: () => Promise<void> | null;
   /** After a turn ended on the CLI's refresh lock (105): warms the login up until it is fresh. Whether it is. */
   recover?: () => Promise<boolean>;
+  /** A turn ended on the CLI's sign-in failure (125): the window marks the chat's login, and its chats show the card. */
+  signedOut?: () => void;
   /** What a usage limit hit does (109): the menu's switches as the machine's settings start them, and whether the handoff tool is declared at all (103). */
   limits?: { prefs: LimitPrefs; handoffTool: boolean };
   /** After a limit's reset, before the message goes (109); tests shorten it. */
   limitSlackMs?: number;
+}
+
+/** The owner's message as it went: sent again after the refresh lock (105) or a sign-in (125). */
+interface SentMessage {
+  uuid: string;
+  out: Outgoing;
+  text: string;
+  images: number;
+  context: ContextItem[];
 }
 
 /**
@@ -109,6 +121,10 @@ export const LOCK_RESEND_NOTE = "Claude Code could not refresh the login: anothe
 export const LOCK_REFRESH_NOTE = "Claude Code could not refresh the login: another of its processes held the refresh. Refreshing it now.";
 export const LOCK_FRESH_NOTE = "The login is refreshed: send again to go on.";
 export const LOCK_STALE_NOTE = "The login is still not refreshed. Send again in a minute; if it keeps failing, sign in again with /login in Claude Code.";
+/** A turn ended on the login's expired sign-in (125): its message goes again once the login is signed in. */
+export const SIGNED_OUT_RESEND_NOTE = "The login's sign-in has expired. Your message goes again once you sign in.";
+/** The login is signed in again (125): `who` names the login and the account it now holds. */
+export const signedInNote = (who: string, resent: boolean): string => `Signed in again: ${who}.${resent ? " Your message goes again." : ""}`;
 
 /** initialize's `models`, trimmed to what the model pill reads: each alias and the effort levels it takes. */
 export function modelInfos(list: unknown): ModelInfo[] {
@@ -200,11 +216,15 @@ export class Chat extends EventEmitter implements HandoffPort {
   /** A name for a chat with no session yet, given once its first turn has ended. */
   private pendingTitle: string | null = null;
   /** The owner's last message as it went (105): sent again after a turn that ended on the login's refresh lock. */
-  private lastSent: { uuid: string; out: Outgoing; text: string; images: number; context: ContextItem[] } | null = null;
+  private lastSent: SentMessage | null = null;
   /** The message the running turn answers (its echo's uuid); whether a step of Claude's ran in it; whether it hit the lock. */
   private turnUuid: string | undefined;
   private turnRan = false;
   private turnLocked = false;
+  /** The running turn ended on the CLI's sign-in failure (125). */
+  private turnSignedOut = false;
+  /** A turn ended on the login's expired sign-in, and it has not been signed in since (125): the message to send again, if any, and `sent` at that time. */
+  private signInRetry: { again: SentMessage | null; sent: number } | null = null;
   /**
    * The owner's pick for a bridge at this chat's next process start (100,
    * EMB-164): false once turned off here, true once turned on, null to follow
@@ -447,6 +467,7 @@ export class Chat extends EventEmitter implements HandoffPort {
       } else if (o.type === "assistant" && !o.parent_tool_use_id) {
         const hit = limitReply(o);
         if (isRefreshLockError(o)) this.turnLocked = true;
+        else if (isSignInError(o)) this.turnSignedOut = true;
         else if (hit !== null) this.turnLimit = hit;
         else this.turnRan = true;
       } else if (o.type === "rate_limit_event") {
@@ -487,6 +508,10 @@ export class Chat extends EventEmitter implements HandoffPort {
         if (this.turnLocked) {
           this.turnLocked = false;
           void this.afterRefreshLock(this.turnRan ? undefined : this.turnUuid);
+        }
+        if (this.turnSignedOut) {
+          this.turnSignedOut = false;
+          this.afterSignedOut(this.turnRan ? undefined : this.turnUuid);
         }
         if (!own) this.afterTurnLimit();
         void this.refreshContext();
@@ -610,6 +635,48 @@ export class Chat extends EventEmitter implements HandoffPort {
     this.dispatch({ type: "_sent", n, text: again.text, images: again.images, at: Date.now(), uuid: id, ...(again.context.length ? { context: again.context } : {}) });
     this.deliver(again.out, id);
     this.touch();
+  }
+
+  /**
+   * A turn ended on the CLI's sign-in failure (125): the window marks the
+   * login, and `uuid`'s message — the one the turn answered, undefined when
+   * a step of Claude's ran — is kept to go again once it is signed in.
+   */
+  private afterSignedOut(uuid: string | undefined): void {
+    const again = uuid !== undefined && this.lastSent?.uuid === uuid ? this.lastSent : null;
+    if (again) this.lastSent = null;
+    // A later turn that failed too: its message is the one that goes, the earlier one the owner sent past.
+    this.signInRetry = { again, sent: this.sent };
+    if (again) this.dispatch({ type: "_note", text: SIGNED_OUT_RESEND_NOTE, tone: "info" });
+    this.opts.signedOut?.();
+  }
+
+  /**
+   * The chat's login is signed in again (125): a chat a turn of which ended
+   * on the expiry says so, naming the login and its account (`who`), and
+   * sends the message the expiry stopped, once, unless the owner has sent
+   * something since. A chat no turn of which failed is left as it is.
+   */
+  afterSignIn(who: string): void {
+    const r = this.signInRetry;
+    this.signInRetry = null;
+    if (!r || this.disposed || this.ended) return;
+    const again = r.again;
+    const resend = !!again && this.sent === r.sent;
+    if (again && !resend) this.log("not sent again after the sign-in: the owner sent since");
+    this.dispatch({ type: "_note", text: signedInNote(who, resend), tone: "info" });
+    if (!again || !resend) return;
+    this.log("sent again after the sign-in");
+    const n = ++this.sent;
+    const id = randomUUID();
+    this.dispatch({ type: "_sent", n, text: again.text, images: again.images, at: Date.now(), uuid: id, ...(again.context.length ? { context: again.context } : {}) });
+    this.deliver(again.out, id);
+    this.touch();
+  }
+
+  /** Whether a turn of this chat ended on the login's expired sign-in, not signed in since (125). */
+  get waitsOnSignIn(): boolean {
+    return this.signInRetry !== null;
   }
 
   /** To the running process; while one is closing, to the next, once it has gone (decision 41). What a reload gave back goes first. */

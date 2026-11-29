@@ -89,6 +89,8 @@ export interface ChatSettings {
   gate?: (env: NodeJS.ProcessEnv) => Promise<void> | null;
   /** After a turn ended on the CLI's refresh lock: warms the chat's login up until it is fresh (105). */
   recover?: (env: NodeJS.ProcessEnv) => Promise<boolean>;
+  /** A turn ended on the CLI's sign-in failure, given the chat's environment: the window marks its login (125). */
+  signedOut?: (env: NodeJS.ProcessEnv) => void;
   /** Gives a chat of this window, given its environment, what its login and folder say before its first message (EMB-164). */
   seed?: (chat: Chat, env: NodeJS.ProcessEnv) => void;
   /** A new chat's Limits menu as the machine's settings start it, and whether the handoff tool is declared (103, 109). */
@@ -96,12 +98,18 @@ export interface ChatSettings {
 }
 
 /** A chat's environment, kept for life, and its login's warm-up (105), which goes by that environment. */
-function loginOpts(s: ChatSettings, sessionId: string, from: string | null, keep: boolean): Pick<ChatOptions, "env" | "gate" | "recover" | "container"> {
+function loginOpts(s: ChatSettings, sessionId: string, from: string | null, keep: boolean): Pick<ChatOptions, "env" | "gate" | "recover" | "signedOut" | "container"> {
   const env = s.env?.(sessionId, from, keep);
   const own = env ?? chatEnv();
   const container = s.container?.(sessionId, from) ?? undefined;
-  // A container login has no host token to warm up (122).
-  return { env, container, gate: !container && s.gate ? () => s.gate!(own) : undefined, recover: !container && s.recover ? () => s.recover!(own) : undefined };
+  // A container login has no host token to warm up (122), nor one to sign in to from here (125).
+  return {
+    env,
+    container,
+    gate: !container && s.gate ? () => s.gate!(own) : undefined,
+    recover: !container && s.recover ? () => s.recover!(own) : undefined,
+    signedOut: !container && s.signedOut ? () => s.signedOut!(own) : undefined,
+  };
 }
 
 /**
