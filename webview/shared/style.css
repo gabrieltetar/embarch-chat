@@ -2822,10 +2822,11 @@ body.in-editor .rail-col {
   align-self: flex-start;
 }
 
-/* The chat's own login in its header (decision 126): the label in the login's
-   colour, ⚠ while another login holds the same account; its card hands the
-   chat to another login. Next to the context meter, which gives up its auto
-   margin to it. */
+/* The chat's own login in its header (decision 126): the label's text alone,
+   in the login's colour and dimmed toward the background (the owner's call:
+   no border or fill, which read too bright), ⚠ while another login holds the
+   same account; its card hands the chat to another login. Next to the
+   context meter, which gives up its auto margin to it. */
 .login-wrap {
   position: relative;
   margin-left: auto;
@@ -2835,18 +2836,20 @@ body.in-editor .rail-col {
   margin-left: 0;
 }
 .login-chip {
-  --login-color: var(--vscode-descriptionForeground);
+  --login-color: var(--muted);
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  padding: 0 6px;
-  border: 1px solid var(--login-color);
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--login-color) 14%, transparent);
-  color: var(--login-color);
+  padding: 0;
+  border: none;
+  background: none;
+  color: color-mix(in srgb, var(--login-color) 70%, var(--vscode-editor-background, transparent));
   font: inherit;
   line-height: 1.5;
   cursor: pointer;
+}
+.login-chip:not(:disabled):hover {
+  text-decoration: underline;
 }
 .login-chip:disabled {
   cursor: default;
@@ -2859,7 +2862,7 @@ body.in-editor .rail-col {
   color: var(--warn);
 }
 .login-chip.moving {
-  border-style: dashed;
+  font-style: italic;
 }
 .login-name.tinted,
 b.login-name {

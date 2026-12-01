@@ -10,7 +10,7 @@ export interface LoginConfig {
   configDir?: string;
   /** Kind `container` (decision 122): its chats run `claude` in the agent container this record describes, and `configDir` is not used. */
   container?: ContainerConfig;
-  /** A theme colour id, such as `charts.orange`: the login's chip in a chat's header and the status item are drawn in it (decision 126). */
+  /** A theme colour id, such as `charts.orange`: the login's chip in a chat's header is drawn in it, dimmed (decision 126). */
   color?: string;
 }
 

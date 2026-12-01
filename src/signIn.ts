@@ -59,7 +59,7 @@ export interface LoginView {
   expired: boolean;
   /** A sign-in started from here is waiting on the terminal. */
   signing: boolean;
-  /** Its colour, a theme colour id, or null: the header's chip and the status item (126). */
+  /** Its colour, a theme colour id, or null: the header's chip (126). */
   color?: string | null;
   /** The logins this chat may be handed to with its whole history (126): none for another window's chat, a container, or a folder whose transcripts the logins keep apart. */
   targets?: Array<{ label: string; color: string | null }>;

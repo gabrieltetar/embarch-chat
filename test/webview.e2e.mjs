@@ -238,8 +238,14 @@ await check("the header names the chat's login in its colour, beside the meter; 
   // The theme's colour as VS Code would set it: the chip is drawn in it.
   const r = await exec(`document.documentElement.style.setProperty('--vscode-charts-blue', 'rgb(55, 148, 255)');
     const c=document.querySelector('.header .login-chip'), m=document.querySelector('.header .meter');
-    return { tint: getComputedStyle(c).color, border: getComputedStyle(c).borderTopColor, before: !!(c.closest('.login-wrap').compareDocumentPosition(m) & Node.DOCUMENT_POSITION_FOLLOWING), title: c.title };`);
-  assert.deepEqual([r.tint, r.border], ["rgb(55, 148, 255)", "rgb(55, 148, 255)"]);
+    const probe = document.createElement('span'); probe.style.color = 'rgb(55, 148, 255)'; c.parentNode.appendChild(probe);
+    const full = getComputedStyle(probe).color; probe.remove();
+    const cs = getComputedStyle(c);
+    return { tint: cs.color, full, border: cs.borderTopStyle, fill: cs.backgroundColor, muted: getComputedStyle(c.closest('.row')).color, before: !!(c.closest('.login-wrap').compareDocumentPosition(m) & Node.DOCUMENT_POSITION_FOLLOWING), title: c.title };`);
+  // The label's text alone (the owner's call): no border, no fill, the login's colour dimmed — neither the full colour nor the row's grey.
+  assert.deepEqual([r.border, r.fill], ["none", "rgba(0, 0, 0, 0)"]);
+  assert.notEqual(r.tint, r.full, "dimmed");
+  assert.notEqual(r.tint, r.muted, "in the login's colour");
   assert.ok(r.before, "left of the meter and its Compact");
   assert.match(r.title, /runs on personal: a@example\.com \(Example\)/);
   await clearPosts();

@@ -181,9 +181,8 @@ export function activate(context: vscode.ExtensionContext): void {
     const item = loginItem(windowLogin(), Object.fromEntries(Object.entries(logins).map(([name, l]) => [name, readAccount(l.configDir)])));
     loginStatus.text = item.text;
     loginStatus.tooltip = item.tooltip;
-    // The login's own colour, as each chat's chip has it (126).
-    const color = loginColor(logins[windowLogin()]);
-    loginStatus.color = color ? new vscode.ThemeColor(color) : undefined;
+    // Plain and dimmed, never the login's colour (126, the owner's call): only a warning keeps the bar's own.
+    loginStatus.color = item.warn ? undefined : new vscode.ThemeColor("descriptionForeground");
     loginStatus.show();
   };
   // A `/login` in any panel writes its account into its login's folder,
