@@ -97,29 +97,31 @@ export function recordSession(s: LoginState, sessionId: string, login: string): 
 }
 
 /**
- * The login a chat runs under: the one on record for it, else the one on
- * record for the chat it carries on from (a fork's parent, a handoff's old
- * chat), else the window's. A name no longer configured counts as no record.
- * `recorded` is false when the answer should be written down.
+ * The login a chat runs under: the one on record for it, else `to` (a hand-off
+ * to another login, 126), else the one on record for the chat it carries on
+ * from (a fork's parent, a handoff's old chat), else the window's. A name no
+ * longer configured counts as no record. `recorded` is false when the answer
+ * should be written down.
  */
-export function chatLogin(s: LoginState, sessionId: string, from: string | null, current: string, logins: Record<string, LoginConfig>): { login: string; recorded: boolean } {
+export function chatLogin(s: LoginState, sessionId: string, from: string | null, current: string, logins: Record<string, LoginConfig>, to?: string): { login: string; recorded: boolean } {
   const own = s.sessions[sessionId];
   if (own && logins[own]) return { login: own, recorded: true };
+  if (to && logins[to]) return { login: to, recorded: false };
   const parent = from ? s.sessions[from] : undefined;
   if (parent && logins[parent]) return { login: parent, recorded: false };
   return { login: current, recorded: false };
 }
 
 /**
- * `chatLogin` against the file, and with `record` the answer written down
+ * `chatLogin` against the file, and with `keep` the answer written down
  * when it was not. With one login there is nothing to record: the window's.
  */
-export function resolveChatLogin(file: string, sessionId: string, from: string | null, current: string, logins: Record<string, LoginConfig>, keep: boolean): string {
+export function resolveChatLogin(file: string, sessionId: string, from: string | null, current: string, logins: Record<string, LoginConfig>, keep: boolean, to?: string): string {
   if (Object.keys(logins).length <= 1) return current;
-  if (!keep) return chatLogin(readLoginState(file), sessionId, from, current, logins).login;
+  if (!keep) return chatLogin(readLoginState(file), sessionId, from, current, logins, to).login;
   let login = current;
   updateLoginState(file, (s) => {
-    const r = chatLogin(s, sessionId, from, current, logins);
+    const r = chatLogin(s, sessionId, from, current, logins, to);
     login = r.login;
     return !r.recorded && recordSession(s, sessionId, login);
   });

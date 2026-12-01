@@ -40,6 +40,7 @@ import { setChatRepo, setRefs } from "./refs";
 import { FOOTER_COMMANDS, footerCommand } from "./settings";
 import { KeepReply } from "./keep";
 import { Stamp, useNow } from "./clock";
+import { ContinueOn, LimitMove, LoginChip, moveTargets } from "./login";
 import { dayKey, elapsedText, stalled } from "./time";
 import { cacheClock } from "../../src/wire/limits";
 import { CopyReply, ExportDialog, LOCAL_COMMANDS, MessageActions, RewindDialog, Toast, localCommand, replies, useEscEsc } from "./history";
@@ -98,7 +99,7 @@ function EndBanner({ ending }: { ending: ChatEnding }) {
  * until it is signed in again, with the one button that opens the sign-in.
  * It goes by itself once the login's credentials are written again.
  */
-function SignInBanner({ login }: { login: LoginView }) {
+function SignInBanner({ login, targets }: { login: LoginView; targets: Array<{ label: string; color: string | null }> }) {
   return (
     <div class="ending signin" role="alert">
       <div class="ending-text">
@@ -114,6 +115,8 @@ function SignInBanner({ login }: { login: LoginView }) {
       <button class="primary" onClick={() => post({ t: "signIn" })}>
         {login.signing ? "Start again" : "Sign in again"}
       </button>
+      {/* Or carry on on another login while the sign-in waits (126). */}
+      <ContinueOn targets={targets} />
     </div>
   );
 }
@@ -184,6 +187,8 @@ function HeaderBar({ h, state, view }: { h: Header | null; state: ChatState; vie
             Desk ↗
           </Link>
         )}
+        {/* The chat's own login (126): the account it spends, and the hand-off to another. */}
+        {view.login && <LoginChip login={view.login} state={state} h={h} ours={view.ours} />}
         <span class="meter" title={ctx ? ctx.categories.map((c) => `${c.name}: ${Math.round(c.tokens / 100) / 10}K`).join("\n") : "Context usage shows after the first turn"}>
           {pct !== null && (
             <>
@@ -252,6 +257,7 @@ function App() {
   const [rail, setRail] = useState<HTMLDivElement | null>(null);
   // The plan's usage for the rail's icon (99): the window's newest reading, whichever chat heard it.
   const [usage, setUsage] = useState<Usage | null>(null);
+  const [usageLogin, setUsageLogin] = useState<{ label: string; color: string | null } | null>(null);
   // The periodic memory pass (98); null: not set up.
   const [memoryPass, setMemoryPass] = useState<MemoryPass | null>(null);
   // The desk's reference index (decision 88), set whole by the host: each one draws the rows that read it again.
@@ -342,6 +348,7 @@ function App() {
           return;
         case "usage":
           setUsage(m.usage);
+          setUsageLogin(m.login ?? null);
           return;
       }
     };
@@ -577,7 +584,7 @@ function App() {
     <div class="chat" data-vscode-context={view.ours ? JSON.stringify({ webviewSection: "embarchChat", sid: state.sessionId }) : undefined}>
       <HeaderBar h={model.header} state={state} view={view} />
       {view.ending && <EndBanner ending={view.ending} />}
-      {view.login?.expired && !view.readOnly && !ended && <SignInBanner login={view.login} />}
+      {view.login?.expired && !view.readOnly && !ended && <SignInBanner login={view.login} targets={state.loginMove ? [] : moveTargets(view.login, state, view.ours)} />}
       {/* Inert while Promptu's run holds the chat (96; review F4): its dialog's, or Quick mode's with none. */}
       <div class="body" inert={!!pv && !view.readOnly}>
         {/* A toolbar of its own, named, ↑/↓ between its entries (94; review F9). */}
@@ -610,6 +617,7 @@ function App() {
             <RewindDialog key={`rewind:${state.sessionId}`} state={state} view={view} />
             <ExportDialog key={`export:${state.sessionId}`} />
             <Toast />
+            {!ended && <LimitMove state={state} targets={moveTargets(view.login, state, view.ours)} />}
             <PendingCards
               pending={state.pending}
               ctx={ctx}
@@ -662,6 +670,7 @@ function App() {
               taskStart={taskStart}
               promptuView={pv}
               usage={usage}
+              usageLogin={usageLogin}
               memoryPass={memoryPass}
               settings={{ state, ours: view.ours, login: view.login }}
               onCommand={(text) => localCommand(text, live.current) || (view.ours && footerCommand(text))}

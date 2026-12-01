@@ -77,14 +77,15 @@ export interface ChatSettings {
    * The environment a chat keeps for life: its login — the one on record for
    * `sessionId`, else for `from`, the chat it carries on from, else this
    * window's as it is now (106) — and this window's desk. With `keep` a
-   * login not on record is put on record.
+   * login not on record is put on record. `to`: a hand-off's login, which
+   * wins over `from`'s (126).
    */
-  env?: (sessionId: string, from: string | null, keep: boolean) => NodeJS.ProcessEnv;
+  env?: (sessionId: string, from: string | null, keep: boolean, to?: string) => NodeJS.ProcessEnv;
   /**
    * The container a chat runs in when its login is of kind container (122), resolved as `env` resolves the login. Throws when the
    * login's record cannot be read: a container login never falls back to the host.
    */
-  container?: (sessionId: string, from: string | null) => ContainerLogin | null;
+  container?: (sessionId: string, from: string | null, to?: string) => ContainerLogin | null;
   /** What a chat's process waits on before it spawns, given the chat's environment: its login's warm-up while the token is due (105). */
   gate?: (env: NodeJS.ProcessEnv) => Promise<void> | null;
   /** After a turn ended on the CLI's refresh lock: warms the chat's login up until it is fresh (105). */
@@ -98,10 +99,10 @@ export interface ChatSettings {
 }
 
 /** A chat's environment, kept for life, and its login's warm-up (105), which goes by that environment. */
-function loginOpts(s: ChatSettings, sessionId: string, from: string | null, keep: boolean): Pick<ChatOptions, "env" | "gate" | "recover" | "signedOut" | "container"> {
-  const env = s.env?.(sessionId, from, keep);
+function loginOpts(s: ChatSettings, sessionId: string, from: string | null, keep: boolean, to?: string): Pick<ChatOptions, "env" | "gate" | "recover" | "signedOut" | "container"> {
+  const env = s.env?.(sessionId, from, keep, to);
   const own = env ?? chatEnv();
-  const container = s.container?.(sessionId, from) ?? undefined;
+  const container = s.container?.(sessionId, from, to) ?? undefined;
   // A container login has no host token to warm up (122), nor one to sign in to from here (125).
   return {
     env,
@@ -120,7 +121,8 @@ function loginOpts(s: ChatSettings, sessionId: string, from: string | null, keep
  * text waits for its draft, `rec.draft`), `closed` (sid: its process ended
  * — an idle close, a crash, a spawn that failed) and `released` (sid: a
  * read-only view dropped), for what the window holds per chat (Promptu's
- * runs, 96).
+ * runs, 96); `moveDue` (sid, login: the turn a hand-off to that login
+ * waited for ended, 126).
  */
 export class ChatManager extends EventEmitter {
   readonly records = new Map<string, ChatRecord>();
@@ -152,6 +154,7 @@ export class ChatManager extends EventEmitter {
     rec.chat.on("turn", (o: WireMessage, n: number) => this.emit("turn", sid, o, n));
     rec.chat.on("suggestion", (text: string) => this.emit("suggestion", sid, text));
     rec.chat.on("unsent", (text: string) => this.setDraft(sid, text));
+    rec.chat.on("moveDue", (to: string) => this.emit("moveDue", sid, to));
   }
 
   /**
@@ -180,18 +183,19 @@ export class ChatManager extends EventEmitter {
    * another session's conversation up to a point, in its parent's mode.
    * `mode`: the chat's, when it is not a new chat's auto (22); `settle`: see
    * ChatOptions; `loginFrom`: the chat whose login it carries on, when that
-   * is not a fork's parent (a handoff's old chat, 103, 106).
+   * is not a fork's parent (a handoff's old chat, 103, 106); `login`: the
+   * login a hand-off moves it to, put on record in place of either (126).
    */
   create(
     sessionId: string,
     cwd: string,
     itemId: string | null,
     itemTitle: string | null,
-    opts: { untracked?: boolean; deskDue?: DeskDue | null; fork?: { from: string; at: string }; mode?: string; settle?: boolean; loginFrom?: string } = {},
+    opts: { untracked?: boolean; deskDue?: DeskDue | null; fork?: { from: string; at: string }; mode?: string; settle?: boolean; loginFrom?: string; login?: string } = {},
   ): ChatRecord {
     const s = this.settings();
-    // Its login goes on record now (106): a fork's parent's, a handoff's old chat's, else the window's.
-    const login = loginOpts(s, sessionId, opts.loginFrom ?? opts.fork?.from ?? null, true);
+    // Its login goes on record now (106): a hand-off's target (126), a fork's parent's, a handoff's old chat's, else the window's.
+    const login = loginOpts(s, sessionId, opts.loginFrom ?? opts.fork?.from ?? null, true, opts.login);
     const chat = new Chat({ sessionId, cwd, claudePath: s.claudePath, existing: false, idleMs: s.idleMs, log: s.log, hooks: s.hooks, fork: opts.fork, mode: opts.mode, settle: opts.settle, switchTo: s.handoff && ((prompt) => s.handoff!(sessionId, prompt)), hold: s.hold && (() => s.hold!(sessionId)), open: s.open && (() => s.open!(sessionId)), limits: s.limits?.(), ...login });
     const rec: ChatRecord = {
       chat,

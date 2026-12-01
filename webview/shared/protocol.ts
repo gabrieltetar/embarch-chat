@@ -123,7 +123,7 @@ export type HostToChat =
   /** The Memory menu's data (98): `promptu memory --json` for the chat's folder, or why there is none. */
   | { t: "promptuMemory"; data?: MemoryOut; error?: string }
   /** The Claude plan's usage, the newest any of the window's chats heard (99); null: no reading yet. */
-  | { t: "usage"; usage: Usage | null }
+  | { t: "usage"; usage: Usage | null; /** The login the reading is of: the chat's own (126). */ login?: { label: string; color: string | null } | null }
   /** The periodic memory pass (98): when it last ran and whether it is due; null: not set up, so nothing shows. */
   | { t: "memoryPass"; pass: MemoryPass | null };
 
@@ -190,6 +190,10 @@ export type ChatToHost =
   | { t: "closeWindow" }
   /** Sign in again (125): a terminal runs `claude auth login` on the chat's login. */
   | { t: "signIn" }
+  /** Hand the chat to another login with its whole history (126); `moveWindow`: new chats in this window use it too. */
+  | { t: "moveLogin"; to: string; moveWindow?: boolean }
+  /** A hand-off waiting for the running turn does not happen (126). */
+  | { t: "cancelMove" }
   /** An unfinished issue's Finish (104): the desk checks again and posts what the window shows. */
   | { t: "finish" }
   /** The owner's unsent draft of chat `sid`, a moment after the last key: kept by the host for a reload (63). */

@@ -44,25 +44,25 @@ test("the icon: no reading, fine, amber from 70 %, red from 90 % or a limit hit"
 test("the window keeps the newest reading any chat heard, and says when it changes", () => {
   const s = new core.UsageStore();
   const seen = [];
-  s.on("changed", () => seen.push(s.current.session.used));
-  s.take({ status: "allowed", unifiedWindows: { five_hour: W(0.3), seven_day: W(0.5) } });
-  s.take({ not: "a reading" });
-  s.take({ status: "allowed", unifiedWindows: { five_hour: W(0.35), seven_day: W(0.5) } });
+  s.on("changed", (login) => seen.push(s.of(login).session.used));
+  s.take("a", { status: "allowed", unifiedWindows: { five_hour: W(0.3), seven_day: W(0.5) } });
+  s.take("a", { not: "a reading" });
+  s.take("a", { status: "allowed", unifiedWindows: { five_hour: W(0.35), seven_day: W(0.5) } });
   assert.deepEqual(seen, [0.3, 0.35]);
 });
 
 test("each window is kept as last heard, with its own age: an event without unifiedWindows never blanks the other (review F15)", () => {
   const s = new core.UsageStore();
-  s.take({ status: "allowed", unifiedWindows: { five_hour: W(0.3, 1900001000), seven_day: W(0.5, 1900500000) } });
-  const first = s.current;
+  s.take("a", { status: "allowed", unifiedWindows: { five_hour: W(0.3, 1900001000), seven_day: W(0.5, 1900500000) } });
+  const first = s.of("a");
   // The one limit an event names, without the windows: that window moves, the other stays as it was.
-  s.take({ status: "allowed_warning", rateLimitType: "five_hour", utilization: 0.74, resetsAt: 1900002000 });
-  assert.deepEqual(s.current.weekly, first.weekly, "the week stays, with the age it had");
-  assert.deepEqual([s.current.session.used, s.current.session.resetsAt, s.current.status], [0.74, 1900002000, "allowed_warning"]);
-  assert.ok(s.current.session.at >= first.weekly.at);
+  s.take("a", { status: "allowed_warning", rateLimitType: "five_hour", utilization: 0.74, resetsAt: 1900002000 });
+  assert.deepEqual(s.of("a").weekly, first.weekly, "the week stays, with the age it had");
+  assert.deepEqual([s.of("a").session.used, s.of("a").session.resetsAt, s.of("a").status], [0.74, 1900002000, "allowed_warning"]);
+  assert.ok(s.of("a").session.at >= first.weekly.at);
   // An event that names no window at all keeps both.
-  s.take({ status: "allowed" });
-  assert.deepEqual([s.current.session.used, s.current.weekly.used, s.current.status], [0.74, 0.5, "allowed"]);
+  s.take("a", { status: "allowed" });
+  assert.deepEqual([s.of("a").session.used, s.of("a").weekly.used, s.of("a").status], [0.74, 0.5, "allowed"]);
   assert.deepEqual(core.mergeUsage(null, core.usageOf({ status: "allowed" }, 3)), core.usageOf({ status: "allowed" }, 3));
 });
 
@@ -107,9 +107,18 @@ test("a per-model weekly limit is never the Weekly window and never colours the 
   assert.equal(core.isModelLimit("seven_day"), false);
   // Kept per model, like the windows.
   const s = new core.UsageStore();
-  s.take({ status: "allowed_warning", rateLimitType: "seven_day_opus", utilization: 0.8, resetsAt: T });
-  s.take({ status: "allowed", unifiedWindows: { five_hour: W(0.1, T), seven_day: W(0.2, T) } });
-  assert.equal(s.current.models.seven_day_opus.used, 0.8);
+  s.take("a", { status: "allowed_warning", rateLimitType: "seven_day_opus", utilization: 0.8, resetsAt: T });
+  s.take("a", { status: "allowed", unifiedWindows: { five_hour: W(0.1, T), seven_day: W(0.2, T) } });
+  assert.equal(s.of("a").models.seven_day_opus.used, 0.8);
+});
+
+test("each login keeps its own reading: a chat on one never moves the other's (126)", () => {
+  const s = new core.UsageStore();
+  s.take("/home/x/.claude-work", { status: "allowed", unifiedWindows: { five_hour: W(0.9), seven_day: W(0.5) } });
+  s.take("/home/x/.claude-personal", { status: "allowed", unifiedWindows: { five_hour: W(0.1), seven_day: W(0.2) } });
+  assert.equal(s.of("/home/x/.claude-work").session.used, 0.9);
+  assert.equal(s.of("/home/x/.claude-personal").session.used, 0.1);
+  assert.equal(s.of("/home/x/.claude"), null);
 });
 
 // The Memory menu's periodic pass (decision 98): three machine settings, a stamp's first line.

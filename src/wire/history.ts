@@ -38,6 +38,22 @@ export function forkPoint(file: string, uuid: string): { at: string | null } | u
 }
 
 /**
+ * Where a hand-off to another login resumes (decision 126): the last
+ * message of the main conversation, so the fork carries all of it — a
+ * usage limit's or an expired sign-in's made-up reply included, which the
+ * CLI resumes past [measured 2026-12-01, CLI 2.1.322]. Null when the
+ * transcript holds no message yet.
+ */
+export function endPoint(file: string): string | null {
+  const all = lines(file) as Array<Line & { o: { isSidechain?: boolean } }>;
+  for (let i = all.length - 1; i >= 0; i--) {
+    const o = all[i].o;
+    if (typeof o.uuid === "string" && o.isSidechain !== true && (o.type === "user" || o.type === "assistant")) return o.uuid;
+  }
+  return null;
+}
+
+/**
  * The conversation a fork starts from, as events to fold: the chain that
  * ends at `at`, walked back by parent — across a compaction by its logical
  * parent, as the chat showed it — in the transcript's own order. A branch

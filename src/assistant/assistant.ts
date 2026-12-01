@@ -18,8 +18,10 @@ export interface AssistantSettings {
   log: (line: string) => void;
   /** For tests: the env each call runs with. */
   env?: NodeJS.ProcessEnv;
-  /** True while the login's token is due or its warm-up runs (105): no call starts, so none refreshes it or is killed holding its lock. */
-  quiet?: () => boolean;
+  /** The env a chat's calls run with: its own login's (126). Wins over `env`. */
+  envFor?: (sid: string) => NodeJS.ProcessEnv;
+  /** True while the chat's login's token is due or its warm-up runs (105): no call starts, so none refreshes it or is killed holding its lock. */
+  quiet?: (sid: string) => boolean;
 }
 
 /** `name`: a turn call that also names the chat — the owner's next message or keystroke does not cancel it. */
@@ -71,7 +73,7 @@ export class HaikuAssistant extends EventEmitter {
   private async call(sid: string, kind: Kind, prompt: string, onText?: (t: string) => void): Promise<HaikuResult | null> {
     const s = this.settings();
     if (!s.enabled) return null;
-    if (s.quiet?.()) {
+    if (s.quiet?.(sid)) {
       s.log(`[${sid.slice(0, 8)}] haiku ${kind}: skipped, the login is being refreshed`);
       return null;
     }
@@ -80,7 +82,7 @@ export class HaikuAssistant extends EventEmitter {
     const ac = new AbortController();
     this.calls.set(key, ac);
     const n = ++this.seq;
-    const r = await runHaiku({ claudePath: s.claudePath, system: SYSTEM, prompt, onText, signal: ac.signal, env: s.env });
+    const r = await runHaiku({ claudePath: s.claudePath, system: SYSTEM, prompt, onText, signal: ac.signal, env: s.envFor?.(sid) ?? s.env });
     if (this.calls.get(key) === ac) this.calls.delete(key);
     const tag = `[${sid.slice(0, 8)}] haiku ${kind} #${n}`;
     if (r.aborted) s.log(`${tag}: cancelled after ${r.ms} ms`);

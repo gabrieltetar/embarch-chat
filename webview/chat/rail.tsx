@@ -18,6 +18,7 @@ import type { Usage, UsageWindow } from "../../src/usage";
 import { LIMIT_NAMES, MODEL_LIMITS, USAGE_AMBER, USAGE_RED, expired, iconHit, limitHit, nextReset, resetsIn } from "../../src/usage";
 import { useNow } from "./clock";
 import { vscodeApi } from "../shared/vscode";
+import { colorStyle } from "./login";
 
 const post = (m: unknown) => vscodeApi.postMessage(m);
 
@@ -443,17 +444,24 @@ function UsageRow({ name, w, now, heard }: { name: string; w: UsageWindow | null
 /**
  * The Usage card (99), opened by a click on its icon: the 5-hour session's and the
  * week's share of the Claude plan used, with when each resets, as the
- * newest `rate_limit_event` any chat of this window heard says them.
+ * newest `rate_limit_event` any chat of this window on the chat's own login
+ * heard says them, the login named in its colour (126).
  */
-export function UsageCard(p: { usage: Usage | null; focusIn: boolean; onClose: () => void }) {
+export function UsageCard(p: { usage: Usage | null; login: { label: string; color: string | null } | null; focusIn: boolean; onClose: () => void }) {
   const now = useNow(30_000, true);
   const u = p.usage;
   return (
     <RailPop cls="usage-card" label="Claude plan usage" focusIn={p.focusIn} onClose={p.onClose}>
       <div class="usage-title">
         <b>Claude plan usage</b>
+        {p.login && (
+          <span class={`login-name ${p.login.color ? "tinted" : ""}`} style={colorStyle(p.login.color)}>
+            {" "}
+            · {p.login.label}
+          </span>
+        )}
       </div>
-      {!u && <div class="muted">No reading yet: Claude Code reports it with a chat's reply, so it shows once a chat of this window has had one.</div>}
+      {!u && <div class="muted">No reading yet: Claude Code reports it with a chat's reply, so it shows once a chat of this window on this login has had one.</div>}
       {u && (
         <>
           {limitHit(u, now) && (

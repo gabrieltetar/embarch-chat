@@ -226,6 +226,72 @@ await check("header: key, title, status, PR, today's time, Desk link", async () 
   assert.ok((await posts()).some((p) => p.t === "setStatus" && p.stateId === "s3"));
 });
 
+// ------------------------------------------------------------ the chat's login (126)
+
+const LOGIN = { label: "personal", account: "a@example.com (Example)", sameAs: [], expired: false, signing: false, color: "charts.blue", targets: [{ label: "work", color: "charts.orange" }] };
+const talked = () => events(outLines("basic"));
+const postsNamed = async (t) => (await posts()).filter((p) => p.t === t);
+
+await check("the header names the chat's login in its colour, beside the meter; the card hands it to the other login (126)", async () => {
+  await send([snapshot({}, { ...OURS, login: LOGIN }), ...talked()]);
+  assert.deepEqual(await text(".header .login-chip"), ["personal"]);
+  // The theme's colour as VS Code would set it: the chip is drawn in it.
+  const r = await exec(`document.documentElement.style.setProperty('--vscode-charts-blue', 'rgb(55, 148, 255)');
+    const c=document.querySelector('.header .login-chip'), m=document.querySelector('.header .meter');
+    return { tint: getComputedStyle(c).color, border: getComputedStyle(c).borderTopColor, before: !!(c.closest('.login-wrap').compareDocumentPosition(m) & Node.DOCUMENT_POSITION_FOLLOWING), title: c.title };`);
+  assert.deepEqual([r.tint, r.border], ["rgb(55, 148, 255)", "rgb(55, 148, 255)"]);
+  assert.ok(r.before, "left of the meter and its Compact");
+  assert.match(r.title, /runs on personal: a@example\.com \(Example\)/);
+  await clearPosts();
+  await click(".header .login-chip");
+  const card = (await text(".login-card"))[0];
+  assert.match(card, /from personal to work/);
+  assert.match(card, /ABC-123 Make the widget blink/, "the work item");
+  assert.ok(await exec("return !document.querySelector('.login-card input[type=checkbox]').checked"), "not ticked: no login stopped the chat");
+  await click(".login-card button", "Stay");
+  assert.equal((await text(".login-card")).length, 0);
+  assert.deepEqual(await postsNamed("moveLogin"), [], "Stay moves nothing");
+  await click(".header .login-chip");
+  await shot("login-card");
+  await exec("document.querySelector('.login-card input[type=checkbox]').click()");
+  await click(".login-card button", "Continue on work");
+  assert.deepEqual(await postsNamed("moveLogin"), [{ t: "moveLogin", to: "work", moveWindow: true }]);
+  await shot("login-chip");
+});
+
+await check("the chip: ⚠ when another login holds the account; no card with nowhere to go or no conversation; a waiting hand-off says so and a click cancels it (126)", async () => {
+  await send([snapshot({}, { ...OURS, login: { ...LOGIN, sameAs: ["work"] } }), ...talked()]);
+  assert.deepEqual(await text(".header .login-chip"), ["⚠ personal"]);
+  await send([snapshot({}, { ...OURS, login: { ...LOGIN, targets: [] } }), ...talked()]);
+  assert.ok(await exec("return document.querySelector('.header .login-chip').disabled"), "nowhere to go");
+  await send([snapshot({}, { ...OURS, login: LOGIN })]);
+  assert.ok(await exec("return document.querySelector('.header .login-chip').disabled"), "nothing to carry yet");
+  await send([snapshot({}, { ...OURS, login: LOGIN }), ...talked(), { t: "event", e: { type: "_loginMove", to: "work" } }]);
+  assert.deepEqual(await text(".header .login-chip"), ["personal → work after this turn"]);
+  await clearPosts();
+  await click(".header .login-chip");
+  assert.deepEqual(await postsNamed("cancelMove"), [{ t: "cancelMove" }]);
+  assert.equal((await text(".login-card")).length, 0, "no card while one waits");
+});
+
+await check("a usage limit's line and an expired sign-in's card offer the other login in one click, the window following (126)", async () => {
+  const wait = { limit: "five_hour", window: "session", resetsAt: Math.floor(Date.now() / 1000) + 3600, armed: true, hitAt: Date.now() };
+  await send([snapshot({ limitWait: wait }, { ...OURS, login: LOGIN }), ...talked()]);
+  await clearPosts();
+  await click(".limit-move .login-go", "Continue on work");
+  assert.deepEqual(await postsNamed("moveLogin"), [{ t: "moveLogin", to: "work", moveWindow: true }]);
+  await click(".header .login-chip");
+  assert.ok(await exec("return document.querySelector('.login-card input[type=checkbox]').checked"), "ticked: the login stopped the chat");
+  await click(".login-card button", "Stay");
+  await send([snapshot({}, { ...OURS, login: { ...LOGIN, expired: true } }), ...talked()]);
+  await clearPosts();
+  assert.ok((await text(".ending.signin"))[0].includes("Sign in again"));
+  await click(".ending.signin .login-go", "Continue on work");
+  assert.deepEqual(await postsNamed("moveLogin"), [{ t: "moveLogin", to: "work", moveWindow: true }]);
+  await send([snapshot({}, { ...OURS, login: { ...LOGIN, targets: [] } }), ...talked()]);
+  assert.equal((await text(".limit-move")).length, 0);
+});
+
 await check("a turn streams, then folds into a message, a Bash call and a reply", async () => {
   const lines = outLines("basic");
   await send([snapshot(), sent("Run the bash command `echo hello-from-bash` and then reply with just: done")]);

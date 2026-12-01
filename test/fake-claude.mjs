@@ -46,6 +46,8 @@ const logArgs = (extra = {}) => {
       CLAUDE_CODE_RESUME_INTERRUPTED_TURN: process.env.CLAUDE_CODE_RESUME_INTERRUPTED_TURN ?? null,
       CLAUDE_CODE_RESUME_INTERRUPTED_TURN_MAX_AGE_MS: process.env.CLAUDE_CODE_RESUME_INTERRUPTED_TURN_MAX_AGE_MS ?? null,
       CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING: process.env.CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING ?? null,
+      // The login it runs on (101, 126).
+      CLAUDE_CONFIG_DIR: process.env.CLAUDE_CONFIG_DIR ?? null,
     };
     fs.appendFileSync(process.env.FAKE_CLAUDE_ARGS_LOG, JSON.stringify({ argv, cwd: process.cwd(), ...extra, env }) + "\n");
   }

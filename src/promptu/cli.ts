@@ -174,7 +174,7 @@ export class PromptuCli {
    * Runs one command in `cwd` (the chat's folder: `prep` reads its checkout
    * and its memory there), `stdin` in, JSON out. Never rejects.
    */
-  run<T>(args: string[], opts: { cwd: string; stdin?: string; timeoutMs: number; signal?: AbortSignal }): Promise<CliResult<T>> {
+  run<T>(args: string[], opts: { cwd: string; stdin?: string; timeoutMs: number; signal?: AbortSignal; env?: NodeJS.ProcessEnv }): Promise<CliResult<T>> {
     const s = this.settings();
     const t0 = Date.now();
     const what = `promptu ${args[0]}`;
@@ -193,7 +193,7 @@ export class PromptuCli {
       };
       let child: cp.ChildProcess;
       try {
-        child = cp.spawn(s.bin, args, { cwd: opts.cwd || undefined, env: s.env ?? chatEnv(), stdio: ["pipe", "pipe", "pipe"] });
+        child = cp.spawn(s.bin, args, { cwd: opts.cwd || undefined, env: opts.env ?? s.env ?? chatEnv(), stdio: ["pipe", "pipe", "pipe"] });
       } catch (e) {
         finish({ ok: false, error: `${what} could not start: ${(e as Error).message}` });
         return;
@@ -233,7 +233,7 @@ export class PromptuCli {
 
   prep(
     rough: string,
-    o: { cwd: string; have: string[]; desk?: string | null; pattern?: string | null; quick?: boolean; start?: boolean; contextUsage?: number | null; signal?: AbortSignal },
+    o: { cwd: string; have: string[]; desk?: string | null; pattern?: string | null; quick?: boolean; start?: boolean; contextUsage?: number | null; signal?: AbortSignal; env?: NodeJS.ProcessEnv },
   ): Promise<CliResult<PrepOut>> {
     const args = ["prep", "--have", o.have.length ? o.have.join(",") : "none"];
     if (o.pattern) args.push("--pattern", o.pattern);
@@ -241,15 +241,15 @@ export class PromptuCli {
     if (o.start) args.push("--start");
     if (o.desk) args.push("--desk", o.desk);
     if (typeof o.contextUsage === "number" && Number.isFinite(o.contextUsage)) args.push("--context-usage", String(Math.min(100, Math.max(0, Math.round(o.contextUsage)))));
-    return this.run<PrepOut>(args, { cwd: o.cwd, stdin: rough, timeoutMs: TIMEOUTS.prep, signal: o.signal });
+    return this.run<PrepOut>(args, { cwd: o.cwd, stdin: rough, timeoutMs: TIMEOUTS.prep, signal: o.signal, env: o.env });
   }
 
-  next(run: string, input: AnswerInput, cwd: string, signal?: AbortSignal): Promise<CliResult<PrepOut>> {
-    return this.run<PrepOut>(["next", run], { cwd, stdin: JSON.stringify(input), timeoutMs: TIMEOUTS.next, signal });
+  next(run: string, input: AnswerInput, cwd: string, signal?: AbortSignal, env?: NodeJS.ProcessEnv): Promise<CliResult<PrepOut>> {
+    return this.run<PrepOut>(["next", run], { cwd, stdin: JSON.stringify(input), timeoutMs: TIMEOUTS.next, signal, env });
   }
 
-  render(run: string, input: AnswerInput, rest: Rest | null, cwd: string, signal?: AbortSignal): Promise<CliResult<RenderOut>> {
-    return this.run<RenderOut>(["render", run, ...(rest ? ["--rest", rest] : [])], { cwd, stdin: JSON.stringify(input), timeoutMs: TIMEOUTS.render, signal });
+  render(run: string, input: AnswerInput, rest: Rest | null, cwd: string, signal?: AbortSignal, env?: NodeJS.ProcessEnv): Promise<CliResult<RenderOut>> {
+    return this.run<RenderOut>(["render", run, ...(rest ? ["--rest", rest] : [])], { cwd, stdin: JSON.stringify(input), timeoutMs: TIMEOUTS.render, signal, env });
   }
 
   /** The rough prompt the owner typed for a run, verbatim, read through `promptu original --json` (never the log files). */

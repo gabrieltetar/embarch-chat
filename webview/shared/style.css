@@ -2821,3 +2821,95 @@ body.in-editor .rail-col {
   margin: 2px 0 4px;
   align-self: flex-start;
 }
+
+/* The chat's own login in its header (decision 126): the label in the login's
+   colour, ⚠ while another login holds the same account; its card hands the
+   chat to another login. Next to the context meter, which gives up its auto
+   margin to it. */
+.login-wrap {
+  position: relative;
+  margin-left: auto;
+  display: inline-flex;
+}
+.login-wrap + .meter {
+  margin-left: 0;
+}
+.login-chip {
+  --login-color: var(--vscode-descriptionForeground);
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 6px;
+  border: 1px solid var(--login-color);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--login-color) 14%, transparent);
+  color: var(--login-color);
+  font: inherit;
+  line-height: 1.5;
+  cursor: pointer;
+}
+.login-chip:disabled {
+  cursor: default;
+  opacity: 1;
+}
+.login-chip:focus-visible {
+  outline: 1px solid var(--vscode-focusBorder);
+}
+.login-chip .warn-mark {
+  color: var(--warn);
+}
+.login-chip.moving {
+  border-style: dashed;
+}
+.login-name.tinted,
+b.login-name {
+  color: var(--login-color, inherit);
+}
+.login-card {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 30;
+  width: min(26rem, 80vw);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--vscode-editorWidget-background);
+  box-shadow: 0 2px 8px var(--vscode-widget-shadow, rgba(0, 0, 0, 0.3));
+  white-space: normal;
+  text-align: left;
+}
+.login-card .check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.login-card .actions {
+  display: flex;
+  gap: 6px;
+}
+.login-targets {
+  display: flex;
+  gap: 6px;
+}
+/* The one-click move where the login stopped the chat: a usage limit's line, an expired sign-in's card. */
+.login-go {
+  --login-color: var(--vscode-button-background);
+  border: 1px solid var(--login-color);
+  background: color-mix(in srgb, var(--login-color) 18%, transparent);
+  color: inherit;
+  border-radius: 2px;
+  padding: 2px 8px;
+  font: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.limit-move {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 4px var(--inset);
+}

@@ -260,6 +260,8 @@ export interface ChatState {
   limitPrefs?: LimitPrefs;
   /** Whether the handoff tool is declared at all: `embarchChat.handoff` is not `off` (103). */
   handoffTool?: boolean;
+  /** A hand-off to another login waiting for the running turn: its login (126). */
+  loginMove?: string | null;
   /** The usage limit hit this chat waits on, armed or not (109). */
   limitWait?: LimitWait | null;
   /** The note that offers to continue the step a reload interrupted (63), until a process starts. */
@@ -978,6 +980,8 @@ export function reduce(s: ChatState, o: WireMessage): ChatState {
       return { ...s, limitPrefs: o.prefs as LimitPrefs };
     case "_limitWait":
       return { ...s, limitWait: (o.wait as LimitWait | null) ?? null };
+    case "_loginMove":
+      return { ...s, loginMove: typeof o.to === "string" ? o.to : null };
     case "_remoteStartup":
       return { ...s, remoteStartup: { setting: o.setting === true, on: o.on === true } };
     case "_effort":

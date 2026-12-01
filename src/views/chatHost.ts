@@ -99,8 +99,12 @@ export interface HostCtx {
   runs: PromptuRuns;
   /** The EmbArch parts a chat has, for the pass's `--have` (96): `desk`, `embarch-api`. */
   promptuHave: (rec: ChatRecord) => string[];
-  /** The Claude plan's usage, the newest any chat of the window heard (99). */
+  /** The Claude plan's usage, per login: the newest any chat of the window on it heard (99, 126). */
   usage: UsageStore;
+  /** Whose usage a chat's icon shows: its login's key in `usage` (126). */
+  usageKey: (rec: ChatRecord) => string;
+  /** The environment what runs beside a chat runs with, Promptu's pass included: its own login's (126). */
+  besideEnv: (sid: string) => NodeJS.ProcessEnv;
   /** The memory pass's three settings (98); null unless all are set. */
   memoryPass: () => MemoryPassConfig | null;
   /** A new chat in this folder whose first message is the pass's command (98). */
@@ -119,6 +123,8 @@ export interface HostCtx {
   loginView: (rec: ChatRecord) => LoginView | null;
   /** Sign in again (125): a terminal runs `claude auth login` on the chat's login. */
   signIn: (rec: ChatRecord) => void;
+  /** Hands the chat to another login with its whole history (126), at once or after the running turn; `moveWindow`: new chats here use it too. */
+  moveLogin: (rec: ChatRecord, to: string, moveWindow: boolean) => void;
 }
 
 /** The branches and worktrees the linker offers (decision 113), read before a cards call. */
@@ -206,6 +212,7 @@ export async function beginPromptu(ctx: HostCtx, rec: ChatRecord, o: Pick<BeginO
     quick: ctx.promptu.quick(),
     contextUsage: rec.chat.state.context?.percentage ?? null,
     desk,
+    env: ctx.besideEnv(rec.chat.sessionId),
   });
 }
 
@@ -279,10 +286,17 @@ export class ChatHost implements vscode.Disposable {
   private onPromptuResult = (sid: string) => {
     if (sid === this.sid && this.ready) this.pushPromptuResult();
   };
-  /** A newer usage reading: every page's Usage icon (99). */
-  private onUsage = () => {
-    if (this.ready) this.post({ t: "usage", usage: this.ctx.usage.current });
+  /** A newer usage reading of a login: the page showing a chat on it (99, 126). */
+  private onUsage = (login: string) => {
+    const rec = this.sid ? this.ctx.chats.get(this.sid) : undefined;
+    if (this.ready && rec && this.ctx.usageKey(rec) === login) this.pushUsage(rec);
   };
+  /** The chat's own login's reading, and which login it is, for the Usage icon and card (126). */
+  private pushUsage(rec: ChatRecord | undefined): void {
+    if (!rec) return this.post({ t: "usage", usage: null, login: null });
+    const v = this.ctx.loginView(rec);
+    this.post({ t: "usage", usage: this.ctx.usage.of(this.ctx.usageKey(rec)), login: v ? { label: v.label, color: v.color ?? null } : null });
+  }
   /** The files the Memory menu was last given: the only ones a click opens (98). */
   private memoryFiles = new Set<string>();
 
@@ -378,6 +392,7 @@ export class ChatHost implements vscode.Disposable {
     this.pushPrompts();
     this.pushDraft();
     this.pushEditor();
+    this.pushUsage(rec);
     this.pushPromptuState();
     this.post({ t: "promptu", sid: rec.chat.sessionId, view: this.ctx.runs.view(rec.chat.sessionId) });
     this.pushPromptuResult();
@@ -457,7 +472,7 @@ export class ChatHost implements vscode.Disposable {
       this.post({ t: "library", entries: this.ctx.library(), assistant: this.ctx.assistantOn() });
       // Before the snapshot, so its rows are drawn with the index's titles and links.
       this.pushRefs();
-      this.post({ t: "usage", usage: this.ctx.usage.current });
+      this.pushUsage(this.sid ? this.ctx.chats.get(this.sid) : undefined);
       this.pushMemoryPass();
       this.snapshot();
       for (const k of this.keyed.splice(0)) this.post(k);
@@ -486,6 +501,13 @@ export class ChatHost implements vscode.Disposable {
         return;
       case "signIn":
         this.ctx.signIn(rec);
+        return;
+      case "moveLogin":
+        // Only a login the chat's view offered (126): the host checks again before it moves anything.
+        if (rec.ours && typeof m.to === "string") this.ctx.moveLogin(rec, m.to, m.moveWindow === true);
+        return;
+      case "cancelMove":
+        rec.chat.cancelMove();
         return;
       case "finish": {
         const itemId = headerFor(this.ctx, rec).itemId;

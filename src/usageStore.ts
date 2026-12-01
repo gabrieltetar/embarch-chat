@@ -1,18 +1,27 @@
-// The window's newest usage reading, from any of its chats (decision 99),
-// merged window by window (review F15).
+// The window's newest usage reading per login, from any of its chats on it
+// (decisions 99, 126), merged window by window (review F15).
 
 import { EventEmitter } from "events";
 import { Usage, mergeUsage, usageOf } from "./usage";
 
-/** The window's newest reading, from any of its chats, each window as last heard. Events: `changed`. */
+/**
+ * The newest reading of each login, by its folder: a chat's `rate_limit_event`
+ * is its own login's account, so two logins' numbers never mix (126). Each
+ * window is kept as last heard. Events: `changed` (the login's folder).
+ */
 export class UsageStore extends EventEmitter {
-  current: Usage | null = null;
+  private byLogin = new Map<string, Usage>();
 
-  /** A chat's CLI sent a `rate_limit_event`: what it carries replaces what was kept; a window it leaves out stays. */
-  take(info: unknown): void {
+  /** The newest reading of a login, or null before any chat on it has had a reply. */
+  of(login: string): Usage | null {
+    return this.byLogin.get(login) ?? null;
+  }
+
+  /** A chat on `login` heard a `rate_limit_event`: what it carries replaces what was kept; a window it leaves out stays. */
+  take(login: string, info: unknown): void {
     const u = usageOf(info);
     if (!u) return;
-    this.current = mergeUsage(this.current, u);
-    this.emit("changed");
+    this.byLogin.set(login, mergeUsage(this.of(login), u));
+    this.emit("changed", login);
   }
 }

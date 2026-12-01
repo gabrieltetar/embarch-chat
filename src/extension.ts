@@ -38,7 +38,8 @@ import { memoryPassConfig } from "./memoryPass";
 import { CHAT_VIEW, ChatPanels, ChatViewProvider, THREADS_VIEW, ThreadsViewProvider } from "./views/views";
 import { claudeVersion, versionWarning } from "./wire/version";
 import { chatEnv } from "./wire/process";
-import { DEFAULT_LOGIN, DeskConfig, FolderRule, LoginConfig, currentLogin, loginContainer, loginEnv, matchFolderRule, ruleDesk } from "./logins";
+import { DEFAULT_LOGIN, DeskConfig, FolderRule, LoginConfig, currentLogin, loginColor, loginContainer, loginEnv, matchFolderRule, ruleDesk } from "./logins";
+import { moveTargets, movedAwayNote, movedHereNote } from "./loginMove";
 import { readContainerLogin } from "./containerLogin";
 import { LOGIN_STATE_PATH, RELOAD_LABEL, mirrorWindow, pickNotice, resolveChatLogin, updateLoginState } from "./loginState";
 import { ACCOUNT_POLL_MS, accountFile, credentialsFile, loginItem, readAccount } from "./loginAccount";
@@ -47,8 +48,8 @@ import { LoginGate, loginDir, warmUp } from "./loginGate";
 import { LoginView, SignIns, isSignedOutText, signInCommand } from "./signIn";
 import * as os from "os";
 import { StartupProbes } from "./startupProbe";
-import { isSessionId } from "./wire/transcript";
-import { appendTitle, forkPoint, historyUpTo } from "./wire/history";
+import { findTranscript, isSessionId } from "./wire/transcript";
+import { appendTitle, endPoint, forkPoint, historyUpTo } from "./wire/history";
 import type { WireMessage } from "./wire/types";
 
 let chats: ChatManager | undefined;
@@ -140,18 +141,18 @@ export function activate(context: vscode.ExtensionContext): void {
    * window's: its own login (106), kept for life across idle closes and
    * resumes, and the window's desk. See ChatSettings.env.
    */
-  const chatLoginName = (sid: string, from: string | null, keep: boolean): string => {
+  const chatLoginName = (sid: string, from: string | null, keep: boolean, to?: string): string => {
     let login = windowLogin();
     try {
-      login = resolveChatLogin(loginStateFile, sid, from, login, cfg().logins, keep);
+      login = resolveChatLogin(loginStateFile, sid, from, login, cfg().logins, keep, to);
     } catch (e) {
       log(`login state: ${(e as Error).message}`);
     }
     return login;
   };
-  const chatSpawnEnv = (sid: string, from: string | null, keep: boolean): NodeJS.ProcessEnv => loginEnv(chatEnv(), cfg().logins[chatLoginName(sid, from, keep)], activeDesk());
+  const chatSpawnEnv = (sid: string, from: string | null, keep: boolean, to?: string): NodeJS.ProcessEnv => loginEnv(chatEnv(), cfg().logins[chatLoginName(sid, from, keep, to)], activeDesk());
   /** The container a chat's login runs it in (122), read from the agent's record each time a chat starts or resumes; throws when it cannot be read. */
-  const chatContainer = (sid: string, from: string | null) => loginContainer(cfg().logins[chatLoginName(sid, from, false)], readContainerLogin);
+  const chatContainer = (sid: string, from: string | null, to?: string) => loginContainer(cfg().logins[chatLoginName(sid, from, false, to)], readContainerLogin);
   /** The window's pick, mirrored for claude-login (106): Claude Code's panel and a terminal in its folders start on it too. */
   const mirrorLogin = () => {
     const picked = pickedLogin && cfg().logins[pickedLogin] ? pickedLogin : null;
@@ -180,6 +181,9 @@ export function activate(context: vscode.ExtensionContext): void {
     const item = loginItem(windowLogin(), Object.fromEntries(Object.entries(logins).map(([name, l]) => [name, readAccount(l.configDir)])));
     loginStatus.text = item.text;
     loginStatus.tooltip = item.tooltip;
+    // The login's own colour, as each chat's chip has it (126).
+    const color = loginColor(logins[windowLogin()]);
+    loginStatus.color = color ? new vscode.ThemeColor(color) : undefined;
     loginStatus.show();
   };
   // A `/login` in any panel writes its account into its login's folder,
@@ -293,7 +297,10 @@ export function activate(context: vscode.ExtensionContext): void {
           .filter(([name, o]) => name !== l.label && !o.container && readAccount(o.configDir)?.key === account.key)
           .map(([name]) => name)
       : [];
-    return { label: l.label, account: accountWords(account), sameAs, expired: signIns.expired(l.dir), signing: signIns.signing(l.dir) };
+    const logins = cfg().logins;
+    // Another window's chat is read here, never moved from here (31).
+    const targets = rec.ours ? moveTargets(l.label, rec.chat.opts.cwd, logins).map((name) => ({ label: name, color: loginColor(logins[name]) })) : [];
+    return { label: l.label, account: accountWords(account), sameAs, expired: signIns.expired(l.dir), signing: signIns.signing(l.dir), color: loginColor(logins[l.label]), targets };
   };
   /** One terminal per login: a second click closes the first, if the owner has not. */
   const signInTerminals = new Map<string, vscode.Terminal>();
@@ -370,7 +377,20 @@ export function activate(context: vscode.ExtensionContext): void {
     return libraryCache.entries;
   };
 
-  assistant = new HaikuAssistant(() => ({ claudePath: cfg().claudePath, enabled: cfg().assistant, log, env: haikuEnv(spawnEnv()), quiet: () => loginGate.quiet(spawnEnv()) }));
+  /**
+   * What runs beside a chat — Haiku's calls, Promptu's runs — runs on the
+   * chat's own login (126), so a chat handed off from a login out of quota
+   * stops spending it. A container chat's, or one this window does not
+   * hold, takes the window's.
+   */
+  const besideEnv = (sid: string): NodeJS.ProcessEnv => {
+    const rec = manager.get(sid);
+    const l = rec && chatLoginOf(rec);
+    const login = l ? cfg().logins[l.label] : undefined;
+    // Built at each call, as the window's is: the host's environment of now, the chat's login.
+    return login && !login.container ? loginEnv(chatEnv(), login, activeDesk()) : spawnEnv();
+  };
+  assistant = new HaikuAssistant(() => ({ claudePath: cfg().claudePath, enabled: cfg().assistant, log, envFor: (sid) => haikuEnv(besideEnv(sid)), quiet: (sid) => loginGate.quiet(besideEnv(sid)) }));
   const haiku = assistant;
 
   // The open file and the selection go with a message by default (decision 60).
@@ -394,8 +414,11 @@ export function activate(context: vscode.ExtensionContext): void {
   );
   // The plan's usage for the rail's icon (99): the newest rate_limit_event any of this window's chats heard.
   const usage = new UsageStore();
-  manager.on("event", (_sid: string, e: WireMessage) => {
-    if (e.type === "rate_limit_event") usage.take(e.rate_limit_info);
+  /** Whose numbers a chat's Usage icon shows: its own login's (126). A container's all share one key. */
+  const usageKey = (rec: ChatRecord): string => chatLoginOf(rec)?.dir ?? "container";
+  manager.on("event", (sid: string, e: WireMessage) => {
+    const rec = e.type === "rate_limit_event" ? manager.get(sid) : undefined;
+    if (rec) usage.take(usageKey(rec), e.rate_limit_info);
   });
   /** The EmbArch parts a chat has (`--have`): the desk when it answers, the bench tools when its CLI lists them or the binary is here. */
   const promptuHave = (rec: ChatRecord) => [
@@ -417,6 +440,9 @@ export function activate(context: vscode.ExtensionContext): void {
     signIns,
     loginView,
     signIn,
+    moveLogin: (rec, to, moveWindow) => void moveLogin(rec.chat.sessionId, to, moveWindow),
+    usageKey,
+    besideEnv,
     chats: manager,
     desk,
     diff,
@@ -746,7 +772,7 @@ export function activate(context: vscode.ExtensionContext): void {
     body: AssignBody | null,
     cwd: string,
     label: string | null,
-    opts: { onRefusal?: (why: string) => void; fork?: { from: string; at: string; events: WireMessage[] }; mode?: string; /** Shown where the owner is looking, not opened (a handoff takes over its chat's panel instead, 103). */ quiet?: boolean; /** The chat whose login it keeps (106): a handoff's. */ loginFrom?: string } = {},
+    opts: { onRefusal?: (why: string) => void; fork?: { from: string; at: string; events: WireMessage[] }; mode?: string; /** Shown where the owner is looking, not opened (a handoff takes over its chat's panel instead, 103). */ quiet?: boolean; /** The chat whose login it keeps (106): a handoff's. */ loginFrom?: string; /** The login it runs on instead: a hand-off to another login's (126). */ login?: string } = {},
   ): Promise<ChatRecord | null> {
     const sid = crypto.randomUUID();
     let itemId: string | null = null;
@@ -778,7 +804,7 @@ export function activate(context: vscode.ExtensionContext): void {
     }
     log(`new chat ${sid} on ${itemId ?? (body && "untracked" in body ? "untracked" : "no item yet")} in ${cwd}`);
     const fork = opts.fork;
-    const rec = manager.create(sid, cwd, itemId, itemTitle, { untracked: !!body && "untracked" in body, deskDue: due, fork: fork && { from: fork.from, at: fork.at }, mode: opts.mode, loginFrom: opts.loginFrom });
+    const rec = manager.create(sid, cwd, itemId, itemTitle, { untracked: !!body && "untracked" in body, deskDue: due, fork: fork && { from: fork.from, at: fork.at }, mode: opts.mode, loginFrom: opts.loginFrom, login: opts.login });
     // A fork shows the conversation it starts from (decision 73).
     if (fork) rec.chat.preload(fork.events);
     if (refused !== null) opts.onRefusal!(refused);
@@ -942,6 +968,92 @@ export function activate(context: vscode.ExtensionContext): void {
     panels.retarget(sid, fresh.chat.sessionId);
     if (chatView.host?.sid === sid) chatView.show(fresh.chat.sessionId);
     threads.push();
+    return true;
+  }
+
+  // ------------------------------------------------------------ a hand-off to another login (126)
+
+  /** The window's pick for new chats (101, 106): the picker's, or a hand-off's when the owner ticks it. */
+  async function setPick(name: string): Promise<void> {
+    const before = windowLogin();
+    pickedLogin = name;
+    await context.workspaceState.update(LOGIN_STATE_KEY, pickedLogin);
+    mirrorLogin();
+    refreshLoginStatus();
+    // Claude Code caches the account and has no command to re-read it: offer the reload, never take it.
+    const notice = pickNotice(before, name);
+    if (notice) void vscode.window.showInformationMessage(notice, RELOAD_LABEL, "Later").then((c) => c === RELOAD_LABEL && vscode.commands.executeCommand("workbench.action.reloadWindow"));
+  }
+
+  /** Whether the window's pick follows a hand-off that waits for its turn: the owner's tick, kept until it goes. */
+  const moveWindowFor = new Map<string, boolean>();
+
+  /**
+   * The owner hands a chat to another login with its whole history (126):
+   * at once, or once the running turn ends, while what the owner writes
+   * meanwhile waits for the new session. Only a login the chat's view
+   * offers: this window's chat, on the host, in a folder whose transcripts
+   * both logins share.
+   */
+  async function moveLogin(sid: string, to: string, moveWindow: boolean): Promise<void> {
+    const rec = manager.get(sid);
+    const v = rec && loginView(rec);
+    if (!rec || !v?.targets?.some((t) => t.label === to) || rec.chat.movingTo !== null) return;
+    moveWindowFor.set(sid, moveWindow);
+    if (await rec.chat.queueMove(to)) return;
+    await goMove(sid, to);
+  }
+  manager.on("moveDue", (sid: string, to: string) => void goMove(sid, to));
+
+  /**
+   * The hand-off itself: a fork (73) of the whole conversation under the
+   * other login, in the old chat's panel (103) — its mode, model, effort,
+   * Limits menu, name and work item. The continue goes first when the old
+   * login stopped the last turn; then what waited, in order. The old chat
+   * ends its process and stays on the list on its own login (106).
+   */
+  async function goMove(sid: string, to: string): Promise<boolean> {
+    const rec = manager.get(sid);
+    const from = rec && chatLoginOf(rec);
+    if (!rec || !from) return false;
+    const moveWindow = moveWindowFor.get(sid) ?? false;
+    moveWindowFor.delete(sid);
+    const refuse = (why: string) => {
+      log(`[${sid.slice(0, 8)}] not handed off to ${to}: ${why}`);
+      rec.chat.cancelMove();
+      rec.chat.note(`Not handed off to ${to}: ${why}`, "error");
+      return false;
+    };
+    if (!moveTargets(from.label, rec.chat.opts.cwd, cfg().logins).includes(to)) return refuse(`${from.label} and ${to} do not share this folder's transcripts.`);
+    const file = findTranscript(sid, rec.chat.transcriptCwd, rec.chat.projectsRoot);
+    const at = file ? endPoint(file) : null;
+    if (!file || !at) return refuse("this chat has no conversation yet; start a new chat on it instead.");
+    const item = desk.itemFor(sid)?.id ?? rec.itemId;
+    const body: AssignBody | null = item ? { item_id: item } : rec.untracked ? { untracked: true } : null;
+    const fresh = await startChat(body, rec.chat.opts.cwd, rec.itemTitle, { fork: { from: sid, at, events: historyUpTo(file, at) }, mode: rec.chat.state.mode, quiet: true, login: to });
+    if (!fresh) return refuse("the new session could not start.");
+    log(`[${sid.slice(0, 8)}] handed off from ${from.label} to ${to}: ${fresh.chat.sessionId}`);
+    if (rec.chat.pickedModel) await fresh.chat.setModel(rec.chat.pickedModel);
+    const { effort, ultracode } = rec.chat.state;
+    if (effort || ultracode) await fresh.chat.setEffort(effort, ultracode);
+    fresh.chat.setLimitPrefs(rec.chat.limits.prefs);
+    const name = rec.chat.state.title;
+    if (name) await fresh.chat.renameByHand(name);
+    const waiting = rec.chat.takeMoved();
+    const cont = rec.chat.loginStopped ? continueText(rec.chat.limits.prefs.text) : null;
+    rec.chat.movedAway(movedAwayNote(to));
+    fresh.chat.note(movedHereNote(from.label, to, cont));
+    if (cont || waiting.length) haiku.sent(fresh.chat.sessionId);
+    if (cont) fresh.chat.send(cont);
+    for (const t of waiting) fresh.chat.send(t);
+    // The panel that showed the old chat now shows the new one, as a handoff's does (103).
+    manager.current = manager.current === sid ? fresh.chat.sessionId : manager.current;
+    panels.retarget(sid, fresh.chat.sessionId);
+    panels.retitle(fresh.chat.sessionId, titleOf(fresh));
+    if (chatView.host?.sid === sid) chatView.show(fresh.chat.sessionId);
+    threads.push();
+    desk.rebuild();
+    if (moveWindow && windowLogin() !== to) await setPick(to);
     return true;
   }
 
@@ -1154,15 +1266,7 @@ export function activate(context: vscode.ExtensionContext): void {
         return { label: name, description: name === byRule ? `folder default — ${account}` : account, name };
       });
       const picked = await vscode.window.showQuickPick(picks, { placeHolder: "Login for new chats and Claude Code panels in this window" });
-      if (!picked) return;
-      const before = windowLogin();
-      pickedLogin = picked.name;
-      await context.workspaceState.update(LOGIN_STATE_KEY, pickedLogin);
-      mirrorLogin();
-      refreshLoginStatus();
-      // Claude Code caches the account and has no command to re-read it: offer the reload, never take it.
-      const notice = pickNotice(before, picked.name);
-      if (notice) void vscode.window.showInformationMessage(notice, RELOAD_LABEL, "Later").then((c) => c === RELOAD_LABEL && vscode.commands.executeCommand("workbench.action.reloadWindow"));
+      if (picked) await setPick(picked.name);
     }),
     vscode.commands.registerCommand("embarchChat.openInEditor", () => {
       if (manager.current) openInEditor(manager.current);

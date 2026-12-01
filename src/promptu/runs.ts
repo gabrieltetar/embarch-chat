@@ -90,12 +90,15 @@ export interface BeginOpts {
    * (the owner's P2).
    */
   sendFallback?: (text: string) => void;
+  /** The chat's own login's environment: a run beside a chat runs on its login (embarch-chat decision 126). */
+  env?: NodeJS.ProcessEnv;
 }
 
 interface Active {
   view: PromptuView;
   ac: AbortController;
   cwd: string;
+  env?: NodeJS.ProcessEnv;
   fallback?: string;
   sendFallback?: (text: string) => void;
   /** When the dialog last changed: the run's last step (ms). */
@@ -239,6 +242,7 @@ export class PromptuRuns extends EventEmitter {
       view: { sid, seq: ++this.seq, origin: o.origin, rough: o.rough, phase: "working", doing: "prep", quick: o.quick },
       ac: new AbortController(),
       cwd: o.cwd,
+      env: o.env,
       fallback: o.fallback,
       sendFallback: o.sendFallback,
       at: this.now(),
@@ -252,7 +256,7 @@ export class PromptuRuns extends EventEmitter {
       const desk = item ? this.deskFile(item) : null;
       let r: Awaited<ReturnType<PromptuCli["prep"]>>;
       try {
-        r = await this.cli.prep(o.rough, { cwd: o.cwd, have: o.have, desk: desk?.file, pattern: o.pattern, quick: o.quick, start: o.start, contextUsage: o.contextUsage, signal: a.ac.signal });
+        r = await this.cli.prep(o.rough, { cwd: o.cwd, have: o.have, desk: desk?.file, pattern: o.pattern, quick: o.quick, start: o.start, contextUsage: o.contextUsage, signal: a.ac.signal, env: a.env });
       } finally {
         if (desk) fs.rmSync(desk.dir, { recursive: true, force: true });
       }
@@ -275,7 +279,7 @@ export class PromptuRuns extends EventEmitter {
   private async render(sid: string, a: Active, run: string, input: AnswerInput, rest: Rest | null): Promise<void> {
     a.view = { ...a.view, phase: "working", doing: "render" };
     this.show(sid, a);
-    const r = await this.cli.render(run, input, rest, a.cwd, a.ac.signal);
+    const r = await this.cli.render(run, input, rest, a.cwd, a.ac.signal, a.env);
     if (this.active.get(sid) !== a) return;
     if (!r.ok || !r.value?.prompt) return this.end(sid, a, { error: r.error ?? "promptu render wrote no prompt" });
     if (r.value.rewritten === true && run) this.rewrites.set(sid, { run, cwd: a.cwd });
@@ -300,7 +304,7 @@ export class PromptuRuns extends EventEmitter {
     a.view = { ...a.view, phase: "working", doing: "next" };
     this.show(sid, a);
     try {
-      const r = await this.cli.next(run, input, a.cwd, a.ac.signal);
+      const r = await this.cli.next(run, input, a.cwd, a.ac.signal, a.env);
       if (this.active.get(sid) !== a) return;
       if (!r.ok || !r.value) return this.end(sid, a, { error: r.error ?? "promptu next failed" });
       await this.after(sid, a, r.value);

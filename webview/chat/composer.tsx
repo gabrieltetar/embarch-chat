@@ -102,6 +102,8 @@ interface Props {
   taskStart: boolean;
   /** The Claude plan's usage, the window's newest reading (99); null: none yet. */
   usage: Usage | null;
+  /** The login the reading is of: the chat's own (126). */
+  usageLogin?: { label: string; color: string | null } | null;
   /** The periodic memory pass: last date and whether it is due (98); null: not set up. */
   memoryPass: MemoryPass | null;
   /** This chat's Promptu run while one is under way (its dialog shows, or in Quick mode only the icon turns). */
@@ -1420,7 +1422,7 @@ export function Composer(p: Props) {
               />
             )}
             {railPop === "memory" && <MemoryPanel mem={memory} pass={p.memoryPass} onRefresh={loadMemory} focusIn={popByKey} onClose={closePop} />}
-            {railPop === "usage" && <UsageCard usage={p.usage} focusIn={popByKey} onClose={closePop} />}
+            {railPop === "usage" && <UsageCard usage={p.usage} login={p.usageLogin ?? null} focusIn={popByKey} onClose={closePop} />}
             {railPop === "limits" && <LimitsPanel state={p.settings.state} ours={p.settings.ours} focusIn={popByKey} onClose={closePop} />}
             {railPop === "settings" && <SettingsPanel state={p.settings.state} ours={p.settings.ours} login={p.settings.login} focusIn={popByKey} onClose={closePop} lift={lift} />}
           </>,

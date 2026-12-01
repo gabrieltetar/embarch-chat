@@ -8,6 +8,7 @@ export * from "./wire/process";
 export * from "./logins";
 export * from "./containerLogin";
 export * from "./loginState";
+export * from "./loginMove";
 export * from "./loginAccount";
 export * from "./loginGate";
 export * from "./signIn";

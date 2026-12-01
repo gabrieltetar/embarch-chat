@@ -231,3 +231,62 @@ test("a reload carries the menu and an armed wait, which goes at its reset", asy
   assert.ok(JSON.stringify(users()[0].message).includes("go on"));
   chat.dispose();
 });
+
+// ------------------------------------------------------------ a hand-off to another login (126)
+
+test("a limit hit marks the turn as stopped by its login; a turn that got through clears it", async () => {
+  const resetsAt = Math.floor(Date.now() / 1000) + 30;
+  const { chat } = makeChat(fixtureOf(["limit", "ok"], { resetsAt }));
+  const ended = [];
+  chat.on("turn", (o) => ended.push(o));
+  assert.equal(chat.loginStopped, false);
+  chat.send("Reply with just: ok");
+  await waitFor(() => ended.length === 1);
+  assert.equal(chat.loginStopped, true);
+  chat.send("Reply with just: ok");
+  await waitFor(() => ended.length === 2);
+  assert.equal(chat.loginStopped, false);
+  chat.dispose();
+});
+
+test("a hand-off asked during a turn waits for it, and what the owner writes meanwhile waits with it, off the CLI", async () => {
+  const resetsAt = Math.floor(Date.now() / 1000) + 30;
+  const { chat, users } = makeChat(fixtureOf(["limit", "ok"], { resetsAt }));
+  const due = [];
+  chat.on("moveDue", (to) => due.push(to));
+  chat.send("Reply with just: ok");
+  assert.equal(await chat.queueMove("work"), true, "a turn runs: it waits");
+  assert.equal(chat.movingTo, "work");
+  assert.equal(chat.state.loginMove, "work", "the chip says so");
+  chat.send("and then this");
+  await waitFor(() => due.length === 1);
+  assert.deepEqual(due, ["work"]);
+  assert.equal(chat.loginStopped, true, "the limit stopped the turn it waited for");
+  assert.equal(users().length, 1, "the waiting message never reached this login");
+  assert.deepEqual(chat.takeMoved(), ["and then this"]);
+  assert.equal((chat.state.queue ?? []).length, 0, "and it left this chat");
+  chat.movedAway("Handed off to work");
+  assert.equal(chat.state.loginMove, null);
+  assert.equal(chat.state.limitWait, null, "no continue goes from the old chat");
+  assert.equal(await chat.queueMove("work"), false, "nothing runs: a hand-off goes at once");
+  chat.dispose();
+});
+
+test("the owner's second click keeps the chat here, and what waited goes here, in order", async () => {
+  const resetsAt = Math.floor(Date.now() / 1000) + 30;
+  const { chat, users } = makeChat(fixtureOf(["limit", "ok"], { resetsAt }));
+  const ended = [];
+  const due = [];
+  chat.on("turn", (o) => ended.push(o));
+  chat.on("moveDue", (to) => due.push(to));
+  chat.send("Reply with just: ok");
+  await chat.queueMove("work");
+  chat.send("Reply with just: ok");
+  chat.cancelMove();
+  assert.equal(chat.movingTo, null);
+  assert.equal(chat.state.loginMove, null);
+  await waitFor(() => ended.length === 2);
+  assert.equal(users().length, 2, "the waiting message went here");
+  assert.deepEqual(due, [], "no hand-off after a cancel");
+  chat.dispose();
+});
