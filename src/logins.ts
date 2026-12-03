@@ -49,7 +49,6 @@ export function ruleDesk(rule: FolderRule | null, desks: Record<string, DeskConf
   return (rule?.desk && desks[rule.desk]) || null;
 }
 
-/** The desk a folder's chats talk to: the folder rule's desk, else the machine setting's, else the desk's own rule. */
 export function folderDeskEndpoint(
   rules: FolderRule[],
   desks: Record<string, DeskConfig>,

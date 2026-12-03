@@ -1,7 +1,6 @@
 // `node dist/last-session.js [--cwd <path>] [--turns N] [--config-dir <dir>] [--handoff --session <id>]`:
 // the previous session's last turns, for a session started with nothing to
-// pick up from. `--settings <file>` names the VS Code user settings whose
-// folder rules pick the desk for `--cwd`; with none, the default desk. The login is CLAUDE_CONFIG_DIR, as for `claude` itself.
+// pick up from. The login is CLAUDE_CONFIG_DIR, as for `claude` itself.
 
 import * as fs from "fs";
 import * as os from "os";
