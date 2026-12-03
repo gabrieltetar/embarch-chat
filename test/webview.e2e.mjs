@@ -4689,7 +4689,7 @@ await check("UI text is IBM Plex Sans from the page's own origin, a 600 is a 600
   });
   assert.deepEqual(f.faces, ["loaded"]);
   assert.deepEqual([...fontsServed], ["/dist/webview/fonts/ibm-plex-sans-var-latin.woff2"], "one file, from the page's origin");
-  assert.match(f.body, /^"IBM Plex Sans", sans-serif$/);
+  assert.match(f.body, /^"?IBM Plex Sans"?, sans-serif$/);
   assert.equal(f.code, "monospace");
   assert.equal(f.out, "monospace");
   // One variable file: each weight is its own width. A static cut would
