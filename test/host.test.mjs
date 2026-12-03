@@ -2092,6 +2092,14 @@ test("the Memory menu: promptu memory --json for the chat's folder, and a click 
     chatView.webview.fromPage({ t: "promptuOpen", file: "/etc/passwd" });
     await new Promise((r) => setTimeout(r, 200));
     assert.ok(!mock.state.executedArgs.slice(k).some(([id]) => id === "vscode.open"), "a path the menu never listed is not opened");
+    assert.equal(m.data.hooks[0].name, "no-force");
+    assert.equal(soak.enforced_by, m.data.hooks[0].file);
+    fs.mkdirSync(path.dirname(soak.enforced_by), { recursive: true });
+    fs.writeFileSync(soak.enforced_by, "---\nname: no-force\n---\n");
+    const r = mock.state.executedArgs.length;
+    chatView.webview.fromPage({ t: "promptuOpen", file: soak.enforced_by });
+    const rule = await waitFor(() => mock.state.executedArgs.slice(r).find(([id]) => id === "vscode.open"), 3000, "the rule file");
+    assert.equal(rule[1].fsPath, soak.enforced_by);
     // Without the binary: one line.
     mock.state.config["embarchChat.promptuPath"] = path.join(dir, "no-promptu");
     const b2 = chatView.webview.posted.length;

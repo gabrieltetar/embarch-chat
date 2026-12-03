@@ -319,6 +319,18 @@ export interface MemoryEntry {
   flags: string[];
   stale: boolean;
   used: MemoryUse[];
+  enforced_by?: string | null;
+}
+
+export interface HookRule {
+  name: string;
+  source: string;
+  event: string | null;
+  action: string | null;
+  matches: string | null;
+  applies: string;
+  file: string;
+  problem: string | null;
 }
 
 /** `promptu memory --json` (contract §5), as far as the menu reads it. */
@@ -330,6 +342,7 @@ export interface MemoryOut {
   memory: { path: string | null; exists: boolean; index: string | null };
   scopes: Array<{ id: string; label: string; files: string[]; domains: string[] }>;
   entries: MemoryEntry[];
+  hooks?: HookRule[];
   counts?: { entries: number; stale: number };
   used_scanned?: boolean;
   used_claude_md?: MemoryUse[];

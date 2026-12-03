@@ -2610,6 +2610,16 @@ body.in-editor .rail-col {
   border-radius: 8px;
   padding: 0 5px;
 }
+.mem-enforced {
+  font-size: 0.8em;
+  color: var(--link);
+  margin-left: 6px;
+  cursor: pointer;
+  text-decoration: underline;
+}
+.hook-action.block {
+  color: var(--error, var(--warn));
+}
 .mem-used {
   font-size: 0.8em;
   color: var(--link);

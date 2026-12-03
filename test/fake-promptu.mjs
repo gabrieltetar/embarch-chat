@@ -221,7 +221,9 @@ if (weekRun) {
       { id: "user", label: "User", files: [path.join(dir, "CLAUDE.md")], domains: ["Working rules"] },
       { id: "auto", label: "Auto memory", files: [path.join(mem, "MEMORY.md"), path.join(mem, "soak-test.md")], domains: ["testing"] },
       { id: "project", label: "Project", files: [], domains: [] },
+      { id: "hooks", label: "Hooks", files: [path.join(dir, "hook-rules", "no-force.md")], domains: [] },
     ],
+    hooks: [{ name: "no-force", source: "user", event: "bash", action: "block", matches: "git push --force", applies: "everywhere", file: path.join(dir, "hook-rules", "no-force.md"), problem: null }],
     entries: [
       { scope: "user", domain: "Working rules", kind: null, type: null, id: "claude-md", file: path.join(dir, "CLAUDE.md"), title: "Working rules", line: "- Ask when unclear.", line_no: 3, chars: null, modified: null, age_days: null, review_by: null, source: [], flags: [], stale: false, used: [] },
       {
@@ -242,6 +244,7 @@ if (weekRun) {
         flags: ["review_by_past"],
         stale: true,
         used: [{ pattern: "bench-session", question: "gate", date: "2026-10-29", changed: false }],
+        enforced_by: path.join(dir, "hook-rules", "no-force.md"),
       },
     ],
     counts: { entries: 2, stale: 1 },

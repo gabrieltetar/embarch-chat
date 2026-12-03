@@ -4460,10 +4460,15 @@ await check("the Memory menu: scope, then domain, then kind, stale flags and whe
       { id: "user", label: "User", files: ["/home/u/.claude/CLAUDE.md"], domains: ["Working rules"] },
       { id: "auto", label: "Auto memory", files: [`${mem}/MEMORY.md`, `${mem}/soak-test.md`], domains: ["testing", "tooling"] },
       { id: "project", label: "Project", files: [], domains: [] },
+      { id: "hooks", label: "Hooks", files: ["/home/u/hook-rules/no-force.md", "/work/app/.claude/hookify.local-one.local.md"], domains: [] },
+    ],
+    hooks: [
+      { name: "no-force", source: "user", event: "bash", action: "block", matches: "git push --force", applies: "everywhere", file: "/home/u/hook-rules/no-force.md", problem: null },
+      { name: "local-one", source: "repo", event: "file", action: "warn", matches: "file_path contains build", applies: "this repo", file: "/work/app/.claude/hookify.local-one.local.md", problem: null },
     ],
     entries: [
       { scope: "user", domain: "Working rules", kind: null, id: "claude-md", file: "/home/u/.claude/CLAUDE.md", title: "Working rules", line: "- Ask when unclear.", line_no: 12, modified: null, age_days: null, flags: [], stale: false, used: [] },
-      { scope: "auto", domain: "testing", kind: "status", id: "08841b", file: `${mem}/soak-test.md`, title: "Soak test", line: "- [Soak test](soak-test.md) — paused", line_no: 3, modified: "2026-09-15", age_days: 45, flags: ["review_by_past"], stale: true, used: [{ pattern: "bench-session", question: "gate", date: "2026-10-29", changed: false }] },
+      { scope: "auto", domain: "testing", kind: "status", id: "08841b", file: `${mem}/soak-test.md`, title: "Soak test", line: "- [Soak test](soak-test.md) — paused", line_no: 3, modified: "2026-09-15", age_days: 45, flags: ["review_by_past"], stale: true, used: [{ pattern: "bench-session", question: "gate", date: "2026-10-29", changed: false }], enforced_by: "/home/u/hook-rules/no-force.md" },
       { scope: "auto", domain: "testing", kind: "trap", id: "de8cea", file: `${mem}/cache-trap.md`, title: "Cache trap", line: "- [Cache trap](cache-trap.md) — clear it", line_no: 4, modified: "2026-10-20", age_days: 10, flags: [], stale: false, used: [] },
       { scope: "auto", domain: "tooling", kind: null, id: "aa11bb", file: `${mem}/gone.md`, title: "Gone", line: "- [Gone](gone.md) — x", line_no: 7, modified: null, age_days: null, flags: ["dead_link"], stale: true, used: [] },
     ],
@@ -4477,7 +4482,22 @@ await check("the Memory menu: scope, then domain, then kind, stale flags and whe
   const soak = (await text(".memory-pop .mem-row.stale"))[0];
   assert.ok(soak.includes("Soak test") && soak.includes("45d") && soak.includes("review-by passed") && soak.includes("used ×1"), soak);
   assert.ok((await text(".memory-pop summary"))[0].includes("CLAUDE.md used ×1"));
+  const enforced = await exec("const d=[...document.querySelectorAll('.memory-pop details')].find((x)=>x.querySelector('summary').textContent.startsWith('Enforced')); return d ? [...d.querySelectorAll('.hook-row')].map((r)=>r.textContent) : null");
+  assert.equal(enforced.length, 2, "one row per rule");
+  assert.ok(enforced[0].includes("no-force") && enforced[0].includes("block") && enforced[0].includes("git push --force") && enforced[0].includes("everywhere"), enforced[0]);
+  assert.ok(enforced[1].includes("local-one") && enforced[1].includes("warn") && enforced[1].includes("this repo"), enforced[1]);
+  assert.deepEqual(await text(".memory-pop .mem-enforced"), ["enforced by no-force.md"]);
   await shot("memory-menu");
+  await clearPosts();
+  await click(".memory-pop .mem-enforced");
+  await click(".memory-pop .hook-row", "local-one");
+  assert.deepEqual(
+    (await posts()).filter((p) => p.t === "promptuOpen"),
+    [
+      { t: "promptuOpen", file: "/home/u/hook-rules/no-force.md" },
+      { t: "promptuOpen", file: "/work/app/.claude/hookify.local-one.local.md" },
+    ],
+  );
   await clearPosts();
   await click(".memory-pop .mem-row", "Soak test");
   await click(".memory-pop .mem-row", "Gone");

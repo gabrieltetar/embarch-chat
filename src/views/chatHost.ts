@@ -822,7 +822,7 @@ export class ChatHost implements vscode.Disposable {
       return;
     }
     const d = r.value;
-    this.memoryFiles = new Set([...d.entries.map((e) => e.file), ...(d.memory?.index ? [d.memory.index] : []), ...d.scopes.flatMap((s) => s.files ?? [])]);
+    this.memoryFiles = new Set([...d.entries.map((e) => e.file), ...(d.memory?.index ? [d.memory.index] : []), ...d.entries.flatMap((e) => (e.enforced_by ? [e.enforced_by] : [])), ...(d.hooks ?? []).map((h) => h.file), ...d.scopes.flatMap((s) => s.files ?? [])]);
     this.post({ t: "promptuMemory", data: d });
   }
 

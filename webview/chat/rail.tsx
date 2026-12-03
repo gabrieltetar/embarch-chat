@@ -11,7 +11,7 @@
 
 import type { ComponentChildren, Ref } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
-import type { MemoryEntry, MemoryOut, MemoryUse, PatternInfo } from "../../src/promptu/cli";
+import type { HookRule, MemoryEntry, MemoryOut, MemoryUse, PatternInfo } from "../../src/promptu/cli";
 import type { MemoryPass } from "../../src/memoryPass";
 import type { PromptuState, PromptuWeek } from "../../src/promptu/service";
 import type { Usage, UsageWindow } from "../../src/usage";
@@ -271,6 +271,20 @@ export function memoryTree(d: MemoryOut): Array<{ id: string; label: string; fil
   });
 }
 
+const SCOPE_LABEL: Record<string, string> = { hooks: "Enforced" };
+
+function HookRow({ h }: { h: HookRule }) {
+  return (
+    <button class={`mem-row hook-row ${h.problem ? "stale" : ""}`} title={`${h.matches ?? h.name}\n${h.file}`} onClick={() => post({ t: "promptuOpen", file: h.file })}>
+      <span class="mem-title">{h.name}</span>
+      <span class={`mem-flag hook-action ${h.action ?? "none"}`}>{h.action ?? "no action"}</span>
+      {h.matches && <span class="muted mem-file">{h.matches}</span>}
+      <span class="muted mem-age">{h.applies}</span>
+      {h.problem && <span class="mem-flag">{h.problem}</span>}
+    </button>
+  );
+}
+
 const base = (p: string) => p.split("/").filter(Boolean).pop() ?? p;
 
 function Row({ e, index }: { e: MemoryEntry; index: string | null }) {
@@ -285,6 +299,11 @@ function Row({ e, index }: { e: MemoryEntry; index: string | null }) {
           {FLAG_TEXT[f] ?? f}
         </span>
       ))}
+      {e.enforced_by && (
+        <span class="mem-enforced" role="link" title={`enforced by ${e.enforced_by}`} onClick={(ev) => { ev.stopPropagation(); post({ t: "promptuOpen", file: e.enforced_by! }); }}>
+          enforced by {base(e.enforced_by)}
+        </span>
+      )}
       {e.used.length > 0 && (
         <span class="mem-used" title={usedTitle(e.used)}>
           used ×{e.used.length}
@@ -332,9 +351,9 @@ export function MemoryPanel({ mem, pass, onRefresh, focusIn, onClose }: { mem: {
           {memoryTree(d).map((s) => (
             <details key={s.id} open={s.id === "auto"} class="mem-scope">
               <summary>
-                {s.label}{" "}
+                {SCOPE_LABEL[s.id] ?? s.label}{" "}
                 <span class="muted">
-                  {s.count} · {s.stale} stale
+                  {s.id === "hooks" ? (d.hooks ?? []).length : s.count} · {s.id === "hooks" ? (d.hooks ?? []).filter((h) => h.problem).length : s.stale} {s.id === "hooks" ? "with a problem" : "stale"}
                 </span>
                 {s.id === "user" && (d.used_claude_md?.length ?? 0) > 0 && (
                   <span class="mem-used" title={usedTitle(d.used_claude_md!)}>
@@ -342,7 +361,9 @@ export function MemoryPanel({ mem, pass, onRefresh, focusIn, onClose }: { mem: {
                   </span>
                 )}
               </summary>
-              {s.count === 0 && <div class="muted mem-empty">{s.id === "auto" ? (d.memory.exists ? "No memories yet." : "No auto-memory folder for this project yet.") : "Nothing here."}</div>}
+              {s.id === "hooks" && (d.hooks ?? []).map((h) => <HookRow key={h.file} h={h} />)}
+              {s.id === "hooks" && (d.hooks ?? []).length === 0 && <div class="muted mem-empty">No hook rules enforced here.</div>}
+              {s.id !== "hooks" && s.count === 0 && <div class="muted mem-empty">{s.id === "auto" ? (d.memory.exists ? "No memories yet." : "No auto-memory folder for this project yet.") : "Nothing here."}</div>}
               {s.domains.map((dom) =>
                 s.id === "auto" ? (
                   <div key={dom.name ?? "-"} class="mem-domain">
