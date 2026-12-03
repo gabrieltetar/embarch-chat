@@ -104,6 +104,55 @@ const hostHooks = () => ({
   mcp: { panel: async () => null },
 });
 
+const CHECKPOINTING = "CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING=true";
+const EXEC_HEAD = ["exec", "-i", "-u", "agent", "-w", "/work/fw"];
+
+test("the exec arguments carry the switches the process sets, before the container name, and no others", () => {
+  assert.deepEqual(core.containerExecArgs(login), [...EXEC_HEAD, "embarch-agent-fw", "claude"]);
+  assert.deepEqual(core.containerExecArgs(login, core.passedSwitches({ CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING: "true" })), [...EXEC_HEAD, "-e", CHECKPOINTING, "embarch-agent-fw", "claude"]);
+  const rerun = core.passedSwitches({ CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING: "true", CLAUDE_CODE_RESUME_INTERRUPTED_TURN: "1", CLAUDE_CODE_RESUME_INTERRUPTED_TURN_MAX_AGE_MS: "3600000" });
+  assert.deepEqual(core.containerExecArgs(login, rerun), [
+    ...EXEC_HEAD,
+    "-e", CHECKPOINTING,
+    "-e", "CLAUDE_CODE_RESUME_INTERRUPTED_TURN=1",
+    "-e", "CLAUDE_CODE_RESUME_INTERRUPTED_TURN_MAX_AGE_MS=3600000",
+    "embarch-agent-fw",
+    "claude",
+  ]);
+  assert.deepEqual(core.passedSwitches({ GITHUB_TOKEN: "t", EMBARCH_DESK_DATA_DIR: "/d", ANTHROPIC_API_KEY: "k" }), {});
+});
+
+test("a container chat passes the checkpoint switch, and a rerun the two resume variables too, and no token or desk variable", async () => {
+  process.env.GITHUB_TOKEN = "must-not-reach-the-runtime";
+  const dir = tmp("switches-");
+  const rt = fakeRuntime(dir);
+  const cl = { ...login, runtime: rt.file };
+  const env = { ...process.env, EMBARCH_DESK_DATA_DIR: "/d", ANTHROPIC_API_KEY: "k" };
+  const first = new core.Chat({ sessionId: NEW, cwd: dir, claudePath: "x", existing: false, idleMs: 60000, container: cl, env });
+  first.send("hi");
+  await waitFor(() => rt.runs().length > 0);
+  const resumed = new core.Chat({ sessionId: OLD, cwd: dir, claudePath: "x", existing: true, idleMs: 60000, container: cl, env });
+  resumed.continueInterrupted();
+  await waitFor(() => rt.runs().length > 1);
+  const [plain, rerun] = rt.runs();
+  const pairs = (argv) => argv.slice(0, argv.indexOf("embarch-agent-fw")).filter((_, i, a) => a[i - 1] === "-e");
+  assert.deepEqual(pairs(plain.argv), [CHECKPOINTING]);
+  assert.deepEqual(pairs(rerun.argv), [CHECKPOINTING, "CLAUDE_CODE_RESUME_INTERRUPTED_TURN=1", "CLAUDE_CODE_RESUME_INTERRUPTED_TURN_MAX_AGE_MS=3600000"]);
+  for (const run of [plain, rerun]) {
+    assert.ok(!run.argv.join(" ").match(/GITHUB_TOKEN|ANTHROPIC_API_KEY|EMBARCH_DESK|must-not-reach/), "a token or desk variable is in the exec arguments");
+    for (const k of ["GITHUB_TOKEN", "ANTHROPIC_API_KEY", "EMBARCH_DESK_DATA_DIR", "CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING", "CLAUDE_CODE_RESUME_INTERRUPTED_TURN"]) assert.ok(!run.env.includes(k), `${k} reached the runtime's environment`);
+  }
+  first.dispose?.();
+  resumed.dispose?.();
+  delete process.env.GITHUB_TOKEN;
+});
+
+test("a host chat's spawn arguments are unchanged by the container switches", () => {
+  const spec = { claudePath: "claude", cwd: "/host/fw", sessionId: NEW, resume: false, permissionMode: "default", passedEnv: { CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING: "true" } };
+  assert.ok(!core.claudeArgs(spec).includes("-e"));
+  assert.equal(core.claudeArgs(spec)[0], "--input-format");
+});
+
 test("a container chat spawns the runtime, passes no host environment, and its initialize declares no host hook", async () => {
   const dir = tmp("spawn-");
   const rt = fakeRuntime(dir);
@@ -113,7 +162,7 @@ test("a container chat spawns the runtime, passes no host environment, and its i
   chat.send("hi");
   await waitFor(() => rt.runs().length > 0);
   const run = rt.runs()[0];
-  assert.deepEqual(run.argv.slice(0, 8), ["exec", "-i", "-u", "agent", "-w", "/work/fw", "embarch-agent-fw", "claude"]);
+  assert.deepEqual(run.argv.slice(0, 10), [...EXEC_HEAD, "-e", CHECKPOINTING, "embarch-agent-fw", "claude"]);
   assert.ok(run.argv.includes("--session-id"));
   for (const k of ["GITHUB_TOKEN", "EMBARCH_DESK_DATA_DIR", "CLAUDE_CONFIG_DIR", "CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING"]) assert.ok(!run.env.includes(k), `${k} reached the runtime`);
   const init = JSON.parse(run.first);
@@ -167,7 +216,7 @@ test("a handoff from a container chat starts a container chat; one from a host c
   assert.equal(fresh.chat.opts.container?.container, "embarch-agent-fw");
   fresh.chat.send("carry on");
   await waitFor(() => rt.runs().length > 0);
-  assert.deepEqual(rt.runs()[0].argv.slice(0, 8), ["exec", "-i", "-u", "agent", "-w", "/work/fw", "embarch-agent-fw", "claude"]);
+  assert.deepEqual(rt.runs()[0].argv.slice(0, 10), [...EXEC_HEAD, "-e", CHECKPOINTING, "embarch-agent-fw", "claude"]);
 
   // A host chat's handoff stays on the host.
   const hostSid = "33333333-3333-4333-8333-333333333333";

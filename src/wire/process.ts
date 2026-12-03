@@ -32,6 +32,7 @@ export interface SpawnSpec {
    */
   fork?: { from: string; at: string };
   env?: NodeJS.ProcessEnv;
+  passedEnv?: Record<string, string>;
   extraArgs?: string[];
   /** What else the one `initialize` declares: the panel's own hooks and MCP servers (decisions 61, 65). */
   initialize?: Record<string, unknown>;
@@ -67,7 +68,7 @@ export function claudeArgs(spec: SpawnSpec): string[] {
   if (spec.model) args.push("--model", spec.model);
   if (spec.settings && Object.keys(spec.settings).length) args.push("--settings", JSON.stringify(spec.settings));
   if (spec.extraArgs) args.push(...spec.extraArgs);
-  return spec.container ? [...containerExecArgs(spec.container), ...args] : args;
+  return spec.container ? [...containerExecArgs(spec.container, spec.passedEnv), ...args] : args;
 }
 
 /** The extension host's environment, minus what would make the chat look like a child of some other Claude session. */

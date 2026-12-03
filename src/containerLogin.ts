@@ -132,17 +132,20 @@ export function containerProjectsRoot(c: ContainerLogin): string {
   return path.join(c.exchange, "claude-config", "projects");
 }
 
-/** What goes before `claude`'s flags (`claude` itself last), as `embarch agent shell --claude` runs it, without a terminal. */
-export function containerExecArgs(c: ContainerLogin): string[] {
-  return ["exec", "-i", "-u", "agent", "-w", containerWorkdir(c), c.container, "claude"];
+const PASSED_SWITCHES = ["CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING", "CLAUDE_CODE_RESUME_INTERRUPTED_TURN", "CLAUDE_CODE_RESUME_INTERRUPTED_TURN_MAX_AGE_MS"];
+
+export function passedSwitches(env: NodeJS.ProcessEnv): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const k of PASSED_SWITCHES) if (env[k] !== undefined) out[k] = env[k] as string;
+  return out;
 }
 
-/**
- * The environment the runtime client needs and nothing else: nothing of the
- * host's reaches `claude` in the container (`exec` forwards none, and no `-e`
- * is passed), and the owner's tokens and desk variables stay out of the
- * client's too.
- */
+/** What goes before `claude`'s flags (`claude` itself last), as `embarch agent shell --claude` runs it, without a terminal. */
+export function containerExecArgs(c: ContainerLogin, passed: Record<string, string> = {}): string[] {
+  const pairs = PASSED_SWITCHES.filter((k) => passed[k] !== undefined).flatMap((k) => ["-e", `${k}=${passed[k]}`]);
+  return ["exec", "-i", "-u", "agent", "-w", containerWorkdir(c), ...pairs, c.container, "claude"];
+}
+
 const CLIENT_ENV = ["PATH", "HOME", "USERPROFILE", "SYSTEMROOT", "TEMP", "TMP", "TMPDIR", "XDG_RUNTIME_DIR", "DOCKER_HOST", "DOCKER_CONFIG", "DOCKER_CONTEXT", "CONTAINER_HOST"];
 export function containerEnv(base: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {};

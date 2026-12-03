@@ -20,7 +20,7 @@ import { DIALOG_CANCELLED, answerable, unansweredNote } from "./dialogs";
 import { Destination, PlanComment, alwaysPermissions, planFeedback } from "./cards";
 import { isRefreshLockError } from "../loginGate";
 import { isSignInError } from "../signIn";
-import { ContainerLogin, containerDownLine, containerEnv, containerProjectsRoot, containerWorkdir } from "../containerLogin";
+import { ContainerLogin, containerDownLine, containerEnv, containerProjectsRoot, containerWorkdir, passedSwitches } from "../containerLogin";
 import { DEFAULT_LIMIT_PREFS, LimitPrefs, LimitWait, MAX_FRUITLESS, RESET_SLACK_MS, RateLimitInfo, WAIT_TICK_MS, continueText, limitHitOf, limitName, limitReply, rateLimitOf, sendAt } from "../afterLimit";
 
 export interface ChatOptions {
@@ -409,6 +409,7 @@ export class Chat extends EventEmitter implements HandoffPort {
       permissionMode: this.state.mode,
       model: this.model,
       env: this.opts.container ? containerEnv(env) : env,
+      ...(this.opts.container ? { passedEnv: passedSwitches(env) } : {}),
       extraArgs: this.opts.extraArgs,
       ...(init ? { initialize: init } : {}),
       fork: this.hasSession ? undefined : this.opts.fork,
