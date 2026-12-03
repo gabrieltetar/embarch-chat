@@ -10,6 +10,8 @@ import { DIAGNOSTICS_TOOL, FileDiagnostics, PANEL_MCP_SERVER, formatDiagnostics 
 import { HANDOFF_TOOL, HandoffPort, handoffHow, handoffSetting } from "./handoff";
 import { LAST_SESSION_TOOL, lastSessionCall } from "./lastSession";
 import { McpTool, mcpServer } from "./mcpServer";
+import { DeskClient, expandHome } from "./desk/client";
+import { resolveDeskEndpoint } from "./desk/rule";
 import { panelParts } from "./containerLogin";
 
 /** For one chat's process: `cwd` is the folder the chat runs in, the only one besides the window's whose files autosave touches (61). */
@@ -25,9 +27,16 @@ export function hostHooks(log: (s: string) => void, cwd: string, chat: HandoffPo
   const how = handoffSetting(c.get<string>("handoff", "card"));
   // The chat's own switch (109) picks card or immediate at each call; the setting's `off` still declares no tool.
   if (parts.handoff) tools.push({ ...HANDOFF_TOOL, call: (args) => chat.handoff(typeof args.prompt === "string" ? args.prompt : "", handoffHow(chat, how === "off" ? "card" : how)) });
-  tools.push({ ...LAST_SESSION_TOOL, call: lastSessionCall(chat.transcriptCwd ?? cwd, chat.sessionId, chat.projectsRoot) });
+  tools.push({ ...LAST_SESSION_TOOL, call: lastSessionCall(chat.transcriptCwd ?? cwd, chat.sessionId, chat.projectsRoot, handoffDesk(c)) });
   if (tools.length) h.mcp = { [PANEL_MCP_SERVER]: mcpServer({ name: PANEL_MCP_SERVER, version: "0.1.0" }, tools) };
   return h;
+}
+
+const globalSetting = (c: vscode.WorkspaceConfiguration, key: string) => c.inspect<string>(key)?.globalValue;
+
+function handoffDesk(c: vscode.WorkspaceConfiguration): DeskClient {
+  const desk = resolveDeskEndpoint(globalSetting(c, "deskUrl"), globalSetting(c, "deskTokenPath"));
+  return new DeskClient({ baseUrl: desk.url, tokenPath: expandHome(desk.tokenPath) });
 }
 
 /** The Problems panel, all of it or one file's (decision 65). */

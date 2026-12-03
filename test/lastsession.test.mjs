@@ -106,3 +106,57 @@ test("a chat on a configDir login reads that login's projects/ folder, not the h
   assert.match(text, /login answer/);
   assert.doesNotMatch(text, /host answer/);
 });
+
+const deskStub = (behaviour) => {
+  const calls = [];
+  return { calls, addLine: async (sid, text, kind) => { calls.push({ sid, text, kind }); return behaviour(); } };
+};
+const seeded = () => {
+  const root = tmp(), cwd = tmp();
+  write(root, cwd, OLD, [
+    user("fix the parser"),
+    asst({ type: "tool_use", id: "t1", name: "Bash", input: { command: "make", run_in_background: true } }),
+    asst({ type: "text", text: "waiting on the build" }),
+  ], 3_600_000);
+  return { root, cwd };
+};
+
+test("handoff: true posts one handoff line on the session's item and prints the same reading", async () => {
+  const { root, cwd } = seeded();
+  const desk = deskStub(() => ({ tile: "t" }));
+  const plain = await core.lastSessionCall(cwd, NEW, root)({});
+  const text = await core.lastSessionCall(cwd, NEW, root, desk)({ handoff: true });
+  assert.ok(text.startsWith(plain));
+  assert.equal(desk.calls.length, 1);
+  assert.equal(desk.calls[0].sid, NEW);
+  assert.equal(desk.calls[0].kind, "handoff");
+  assert.match(desk.calls[0].text, /fix the parser/);
+  assert.match(desk.calls[0].text, /waiting on the build/);
+  assert.match(desk.calls[0].text, /Pending: Bash: make/);
+  assert.match(text, /Handoff line written/);
+});
+
+test("without handoff the tool posts nothing", async () => {
+  const { root, cwd } = seeded();
+  const desk = deskStub(() => ({}));
+  await core.lastSessionCall(cwd, NEW, root, desk)({});
+  await core.lastSessionCall(cwd, NEW, root, desk)({ handoff: false });
+  assert.equal(desk.calls.length, 0);
+});
+
+test("a desk that is down or refuses the line leaves the reading and says so", async () => {
+  const { root, cwd } = seeded();
+  const plain = await core.lastSessionCall(cwd, NEW, root)({});
+  const down = deskStub(() => { throw new core.DeskError("desk unreachable: ECONNREFUSED", 0); });
+  const text = await core.lastSessionCall(cwd, NEW, root, down)({ handoff: true });
+  assert.ok(text.startsWith(plain));
+  assert.match(text, /Handoff line not written: desk unreachable/);
+  const none = await core.lastSessionCall(cwd, NEW, root, undefined)({ handoff: true });
+  assert.match(none, /Handoff line not written: no desk/);
+});
+
+test("a session with no item gets the desk's held answer reported back", async () => {
+  const { root, cwd } = seeded();
+  const desk = deskStub(() => ({ held: true }));
+  assert.match(await core.lastSessionCall(cwd, NEW, root, desk)({ handoff: true }), /held by the desk/);
+});

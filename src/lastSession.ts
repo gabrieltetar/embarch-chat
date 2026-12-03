@@ -160,6 +160,37 @@ export function formatLastSession(s: LastSession | null): string {
   return out.join("\n");
 }
 
+export const HANDOFF_LINE_KIND = "handoff";
+export const HANDOFF_ASK_CHARS = 300;
+export const HANDOFF_REPLY_CHARS = 400;
+
+export interface HandoffLineDesk {
+  addLine(sid: string, text: string, kind: string): Promise<{ held?: boolean }>;
+}
+
+export function handoffDigest(s: LastSession): string {
+  const last = (kind: "user" | "assistant") => [...s.items].reverse().find((i) => i.kind === kind)?.text;
+  const ask = last("user");
+  const reply = last("assistant");
+  const parts = [`Previous session ${s.sessionId} stopped.`];
+  if (ask) parts.push(`Last ask: ${clip(ask, HANDOFF_ASK_CHARS)}`);
+  if (reply) parts.push(`Last reply: ${clip(reply, HANDOFF_REPLY_CHARS)}`);
+  parts.push(s.pending.length ? `Pending: ${s.pending.join("; ")}` : "Nothing pending.");
+  return parts.join("\n");
+}
+
+export async function postHandoffLine(desk: HandoffLineDesk | undefined, sid: string | undefined, s: LastSession | null): Promise<string> {
+  if (!s) return "Handoff line not written: there is no previous session.";
+  if (!desk) return "Handoff line not written: no desk to write it to.";
+  if (!sid) return "Handoff line not written: this session's id is not known.";
+  try {
+    const r = await desk.addLine(sid, handoffDigest(s), HANDOFF_LINE_KIND);
+    return r?.held ? "Handoff line held by the desk: this session has no work item yet, and it lands when it gets one." : "Handoff line written on this session's work item.";
+  } catch (e) {
+    return `Handoff line not written: ${e instanceof Error ? e.message : String(e)}`;
+  }
+}
+
 export const LAST_SESSION_TOOL: Omit<McpTool, "call"> = {
   name: "last_session",
   description:
@@ -169,21 +200,23 @@ export const LAST_SESSION_TOOL: Omit<McpTool, "call"> = {
     properties: {
       cwd: { type: "string", description: "A repo or worktree folder; default this chat's." },
       turns: { type: "number", description: `How many user and assistant turns, default ${DEFAULT_TURNS}.` },
+      handoff: { type: "boolean", description: "Also leave a short Handoff line on this session's work item on the desk: the last ask, the last reply and the pending work. Default false." },
     },
     additionalProperties: false,
   },
   annotations: { title: "Read the previous session", readOnlyHint: true },
 };
 
-/** The tool's call for a chat in `cwd` running as `sessionId`. */
-export function lastSessionCall(cwd: string, sessionId: string | undefined, root?: string): (args: Record<string, unknown>) => Promise<string> {
-  return async (args) =>
-    formatLastSession(
-      lastSession({
-        cwd: typeof args.cwd === "string" && args.cwd ? args.cwd : cwd,
-        turns: typeof args.turns === "number" ? args.turns : undefined,
-        currentSessionId: sessionId,
-        root,
-      }),
-    );
+export function lastSessionCall(cwd: string, sessionId: string | undefined, root?: string, desk?: HandoffLineDesk): (args: Record<string, unknown>) => Promise<string> {
+  return async (args) => {
+    const found = lastSession({
+      cwd: typeof args.cwd === "string" && args.cwd ? args.cwd : cwd,
+      turns: typeof args.turns === "number" ? args.turns : undefined,
+      currentSessionId: sessionId,
+      root,
+    });
+    const text = formatLastSession(found);
+    if (args.handoff !== true) return text;
+    return `${text}\n\n${await postHandoffLine(desk, sessionId, found)}`;
+  };
 }
