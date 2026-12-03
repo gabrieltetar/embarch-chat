@@ -194,7 +194,7 @@ export async function postHandoffLine(desk: HandoffLineDesk | undefined, sid: st
 export const LAST_SESSION_TOOL: Omit<McpTool, "call"> = {
   name: "last_session",
   description:
-    "Read where the previous session in this folder stopped, when it died without a handoff: its last user and assistant turns, its tool calls (name and the start of the input), and background tasks still pending. Read-only. Never returns this session. `cwd` defaults to this chat's folder and may be a worktree; its main clone's sessions are tried next.",
+    "Read where the previous session in this folder stopped, when it died without a handoff: its last user and assistant turns, its tool calls (name and the start of the input), and background tasks still pending. Never returns this session; writes to the desk only when `handoff` is true. `cwd` defaults to this chat's folder and may be a worktree; its main clone's sessions are tried next.",
   inputSchema: {
     type: "object",
     properties: {
@@ -204,7 +204,7 @@ export const LAST_SESSION_TOOL: Omit<McpTool, "call"> = {
     },
     additionalProperties: false,
   },
-  annotations: { title: "Read the previous session", readOnlyHint: true },
+  annotations: { title: "Read the previous session", readOnlyHint: false, destructiveHint: false, idempotentHint: false },
 };
 
 export function lastSessionCall(cwd: string, sessionId: string | undefined, root?: string, desk?: HandoffLineDesk): (args: Record<string, unknown>) => Promise<string> {

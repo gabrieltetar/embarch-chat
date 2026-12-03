@@ -3,6 +3,7 @@
 
 import * as path from "path";
 import { expandHome } from "./desk/client";
+import { resolveDeskEndpoint } from "./desk/rule";
 import type { ContainerConfig, ContainerLogin } from "./containerLogin";
 
 export interface LoginConfig {
@@ -46,6 +47,19 @@ export function currentLogin(picked: string | undefined, rule: FolderRule | null
 /** The desk the folder rule names, or null for the default desk. */
 export function ruleDesk(rule: FolderRule | null, desks: Record<string, DeskConfig>): DeskConfig | null {
   return (rule?.desk && desks[rule.desk]) || null;
+}
+
+/** The desk a folder's chats talk to: the folder rule's desk, else the machine setting's, else the desk's own rule. */
+export function folderDeskEndpoint(
+  rules: FolderRule[],
+  desks: Record<string, DeskConfig>,
+  folders: string[],
+  setUrl: string | undefined,
+  setTokenPath: string | undefined,
+  env: Record<string, string | undefined> = process.env,
+): { url: string; tokenPath: string } {
+  const desk = ruleDesk(matchFolderRule(rules, folders), desks);
+  return desk ? { url: desk.url, tokenPath: desk.tokenPath } : resolveDeskEndpoint(setUrl, setTokenPath, env);
 }
 
 /** `base` with the login's config folder and the desk's variables applied. */

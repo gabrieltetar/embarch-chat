@@ -3,6 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
+import * as http from "node:http";
 import * as os from "node:os";
 import * as path from "node:path";
 import { createRequire } from "node:module";
@@ -159,4 +160,31 @@ test("a session with no item gets the desk's held answer reported back", async (
   const { root, cwd } = seeded();
   const desk = deskStub(() => ({ held: true }));
   assert.match(await core.lastSessionCall(cwd, NEW, root, desk)({ handoff: true }), /held by the desk/);
+});
+
+test("the handoff line goes to the desk the folder rule names, not the default", async () => {
+  const { root, cwd } = seeded();
+  const hits = [];
+  const mk = (name) => http.createServer((req, res) => { let b = ""; req.on("data", (d) => (b += d)); req.on("end", () => { hits.push({ name, url: req.url, body: b }); res.setHeader("content-type", "application/json"); res.end("{}"); }); });
+  const second = mk("second"), dflt = mk("default");
+  await Promise.all([second, dflt].map((s) => new Promise((r) => s.listen(0, "127.0.0.1", r))));
+  const tokenPath = path.join(tmp(), "token");
+  fs.writeFileSync(tokenPath, "tok");
+  const url = (s) => `http://127.0.0.1:${s.address().port}`;
+  const rules = [{ folder: cwd, login: "work", desk: "other" }];
+  const desks = { other: { url: url(second), tokenPath } };
+  const ep = core.folderDeskEndpoint(rules, desks, [cwd], url(dflt), tokenPath, {});
+  assert.equal(ep.url, url(second));
+  await core.lastSessionCall(cwd, NEW, root, new core.DeskClient({ baseUrl: ep.url, tokenPath: ep.tokenPath }))({ handoff: true });
+  assert.ok(hits.length >= 1);
+  assert.ok(hits.every((h) => h.name === "second"));
+  const none = core.folderDeskEndpoint(rules, desks, [tmp()], url(dflt), tokenPath, {});
+  assert.equal(none.url, url(dflt));
+  second.close();
+  dflt.close();
+});
+
+test("last_session no longer claims to be read-only", () => {
+  assert.equal(core.LAST_SESSION_TOOL.annotations.readOnlyHint, false);
+  assert.match(core.LAST_SESSION_TOOL.description, /handoff/);
 });

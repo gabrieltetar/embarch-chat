@@ -11,7 +11,7 @@ import { HANDOFF_TOOL, HandoffPort, handoffHow, handoffSetting } from "./handoff
 import { LAST_SESSION_TOOL, lastSessionCall } from "./lastSession";
 import { McpTool, mcpServer } from "./mcpServer";
 import { DeskClient, expandHome } from "./desk/client";
-import { resolveDeskEndpoint } from "./desk/rule";
+import { DeskConfig, FolderRule, folderDeskEndpoint } from "./logins";
 import { panelParts } from "./containerLogin";
 
 /** For one chat's process: `cwd` is the folder the chat runs in, the only one besides the window's whose files autosave touches (61). */
@@ -35,7 +35,8 @@ export function hostHooks(log: (s: string) => void, cwd: string, chat: HandoffPo
 const globalSetting = (c: vscode.WorkspaceConfiguration, key: string) => c.inspect<string>(key)?.globalValue;
 
 function handoffDesk(c: vscode.WorkspaceConfiguration): DeskClient {
-  const desk = resolveDeskEndpoint(globalSetting(c, "deskUrl"), globalSetting(c, "deskTokenPath"));
+  const folders = (vscode.workspace.workspaceFolders ?? []).filter((f) => f.uri.scheme === "file").map((f) => f.uri.fsPath);
+  const desk = folderDeskEndpoint(c.get<FolderRule[]>("folderRules", []), c.get<Record<string, DeskConfig>>("desks", {}), folders, globalSetting(c, "deskUrl"), globalSetting(c, "deskTokenPath"));
   return new DeskClient({ baseUrl: desk.url, tokenPath: expandHome(desk.tokenPath) });
 }
 
