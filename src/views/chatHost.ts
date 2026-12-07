@@ -11,7 +11,8 @@ import type { PlanDocs } from "../plans";
 import { isDestination, ownersAlways } from "../wire/cards";
 import { elicitedUrl } from "../wire/dialogs";
 import { diffSides } from "../diff";
-import { atlasInfo, citationTarget } from "../atlas";
+import { atlasInfo, citationTarget, atlasRoot } from "../atlas";
+import { CardCache, currentAtlas, decideOpen, indexFor, validAsk } from "../atlasCard";
 import { githubRepo } from "../githubRepo";
 import { DeskError } from "../desk/client";
 import type { PrRef } from "../desk/client";
@@ -71,6 +72,7 @@ export interface HostCtx {
   claudePath: () => string;
   deskUrl: (itemId: string | null) => string;
   uiUrl: () => string;
+  startUi?: () => Promise<string | null>;
   warning: () => string | null;
   openInEditor: (sid: string) => void;
   /** Jump (31): where the thread runs, or here to resume when nothing runs it. */
@@ -127,6 +129,7 @@ const gitRefs = new GitRefs();
 const atlasRefs = new AtlasRefs();
 /** `embarch-api --json <verb>`, run for the cards call and kept 5 minutes (decision 116). */
 const apiRefs = new ApiRunner();
+const atlasCards = new CardCache();
 
 /** Where an "always allow" was last saved, in the extension's global state (78). */
 const DESTINATION_KEY = "embarchChat.permissionDestination";
@@ -362,7 +365,7 @@ export class ChatHost implements vscode.Disposable {
         uiUrl: this.ctx.uiUrl(),
         atlas: (() => {
           const a = atlasInfo(rec.chat.opts.cwd || rec.chat.state.cwd || "");
-          return a ? { docs: a.docs, boards: a.boards } : null;
+          return a ? { docs: a.docs, boards: a.boards, index: indexFor(rec.chat.opts.cwd || rec.chat.state.cwd || "") } : null;
         })(),
         githubRepo: githubRepo(rec.chat.opts.cwd || rec.chat.state.cwd || ""),
         timestamps: vscode.workspace.getConfiguration("embarchChat").get<boolean>("showMessageTimestamps", false),
@@ -725,6 +728,26 @@ export class ChatHost implements vscode.Disposable {
           return;
         }
         return openAt(target.file, { line: target.line }, this.column());
+      }
+      case "atlasCard": {
+        const ask = validAsk(m);
+        if (!ask || typeof m.key !== "string") return;
+        const r = await atlasCards.get(this.ctx.atlasPath(), chat.opts.cwd || chat.state.cwd || "", ask);
+        this.post(r.ok ? { t: "atlasCard", key: m.key, card: r.card as never } : { t: "atlasCard", key: m.key, error: r.error });
+        return;
+      }
+      case "atlasOpen": {
+        const ask = validAsk(m);
+        if (!ask || typeof m.key !== "string") return;
+        const root = atlasRoot(chat.opts.cwd || chat.state.cwd || "");
+        const flight = ask.address.startsWith("flight:") ? ask.address.slice("flight:".length) : null;
+        const out = await decideOpen(this.ctx.uiUrl(), { ...ask, flight }, root ? currentAtlas(root) : null,
+          this.ctx.startUi ?? (async () => "the launcher is not available here"));
+        if ("opened" in out) {
+          await vscode.env.openExternal(vscode.Uri.parse(out.opened, true));
+          this.post({ t: "atlasOpened", key: m.key });
+        } else this.post({ t: "atlasOpened", key: m.key, error: out.refused });
+        return;
       }
       case "openLink":
         if (!/^https?:\/\//.test(m.url)) return;

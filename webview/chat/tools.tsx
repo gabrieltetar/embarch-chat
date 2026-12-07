@@ -23,6 +23,7 @@ import { vscodeApi } from "../shared/vscode";
 import { RunInBackground, TaskOutput, backgroundStatus } from "./background";
 import { Link } from "../shared/link";
 import { Connector, Subject, SubjectEnv, runSubjects, stepSubject } from "./subjects";
+import { AtlasChip, stepChip } from "./atlaschip";
 
 export interface ToolCtx extends MdCtx {
   openDiff(toolId: string): void;
@@ -191,6 +192,14 @@ function StepLabel({ t, ctx, tag = true }: { t: ToolEntry; ctx: ToolCtx; tag?: b
   const what = toolIntent(t.name, t.input);
   const subject = stepSubject(t, ctx.subjects ?? {});
   const file = stepFile(t);
+  const chip = stepChip(t.input as Record<string, unknown> | undefined, t.name);
+  if (chip)
+    return (
+      <>
+        <span class="name">{toolLabel(t.name)}</span>
+        <AtlasChip spec={chip} />
+      </>
+    );
   if (subject)
     return (
       <>

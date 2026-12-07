@@ -2831,3 +2831,81 @@ body.in-editor .rail-col {
   margin: 2px 0 4px;
   align-self: flex-start;
 }
+
+a.atlas-chip {
+  display: inline-block;
+  padding: 0 5px;
+  border: 1px solid var(--vscode-textLink-foreground);
+  border-radius: 9px;
+  color: var(--vscode-textLink-foreground);
+  cursor: pointer;
+  font-size: 0.92em;
+  line-height: 1.45;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+a.atlas-chip:hover,
+a.atlas-chip:focus {
+  background: var(--vscode-list-hoverBackground);
+}
+
+.atlas-card {
+  display: block;
+  margin: 6px 0 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--vscode-panel-border, var(--vscode-widget-border, #555));
+  border-radius: 6px;
+  background: var(--vscode-editorWidget-background, transparent);
+  white-space: normal;
+}
+
+.atlas-card-body,
+.atlas-card-line,
+.atlas-card-head,
+.atlas-card-actions {
+  display: block;
+}
+
+.atlas-card-head {
+  margin-bottom: 4px;
+}
+
+.atlas-card-state {
+  float: right;
+  opacity: 0.75;
+  font-size: 0.9em;
+}
+
+.atlas-card-state.stale,
+.atlas-card-line.notice,
+.atlas-card-line.problem {
+  color: var(--vscode-editorWarning-foreground);
+}
+
+.atlas-card-tag {
+  opacity: 0.7;
+  font-size: 0.9em;
+}
+
+.atlas-card-line.flight {
+  color: var(--vscode-charts-purple, #c678dd);
+}
+
+img.atlas-crop {
+  display: block;
+  width: 320px;
+  max-width: 100%;
+  height: auto;
+  margin: 4px 0 6px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.atlas-card-actions {
+  margin-top: 6px;
+}
+
+.atlas-card-actions button {
+  margin-right: 6px;
+}

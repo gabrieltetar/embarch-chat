@@ -24,6 +24,17 @@ export interface MdCtx {
 /** `key`: a prefix for the keys of the nodes it makes, unique among their siblings. */
 export type InlineHook = (text: string, ctx: MdCtx, key: string) => ComponentChildren[] | null;
 export const inlineHooks: InlineHook[] = [];
+export type NodeHook = (text: string, key: string) => ComponentChildren | null;
+export const linkHooks: NodeHook[] = [];
+export const codeHooks: NodeHook[] = [];
+
+function hooked(hooks: NodeHook[], text: string, key: string): ComponentChildren | null {
+  for (const h of hooks) {
+    const n = h(text, key);
+    if (n) return n;
+  }
+  return null;
+}
 
 // A path from the chat's folder, from `~` or from `/`, a `:line`, then `:col` or `-end` (decision 93).
 const FILE_RE = /^((?:~?\/)?(?:[\w@.~-]+\/)*[\w@.~-]+\.[A-Za-z0-9]{1,8})(?::(\d+))?(?:[:-]\d+)?$/;
@@ -63,7 +74,9 @@ export function inline(text: string, ctx: MdCtx, key = "i", noLinks = false): Co
     if (m[2] !== undefined) {
       const code = m[2].replace(/^ (.*) $/, "$1");
       const f = FILE_RE.exec(code);
-      if (!noLinks && f && (code.includes("/") || /\.(c|h|cpp|hpp|rs|ts|tsx|js|py|md|json|toml|yaml|yml|dts|dtsi|overlay|conf|txt|sh|cmake)$/.test(f[1]))) {
+      const chip = noLinks ? null : hooked(codeHooks, code, k);
+      if (chip) out.push(chip);
+      else if (!noLinks && f && (code.includes("/") || /\.(c|h|cpp|hpp|rs|ts|tsx|js|py|md|json|toml|yaml|yml|dts|dtsi|overlay|conf|txt|sh|cmake)$/.test(f[1]))) {
         out.push(
           <code
             key={k}
@@ -82,7 +95,9 @@ export function inline(text: string, ctx: MdCtx, key = "i", noLinks = false): Co
     } else if (m[3] !== undefined) {
       const url = m[4];
       const label = inline(m[3], ctx, k, true);
+      const chip = noLinks ? null : hooked(linkHooks, url, k);
       if (noLinks) out.push(<span key={k}>{label}</span>);
+      else if (chip) out.push(chip);
       else if (isWebLink(url))
         out.push(
           <Link key={k} title={url} onOpen={() => ctx.openLink(url)}>
@@ -112,7 +127,9 @@ export function inline(text: string, ctx: MdCtx, key = "i", noLinks = false): Co
         );
     } else if (m[5] !== undefined) {
       const url = m[5];
+      const chip = noLinks ? null : hooked(linkHooks, url, k);
       if (noLinks) out.push(url);
+      else if (chip) out.push(chip);
       else
         out.push(
           <Link key={k} onOpen={() => ctx.openLink(url)}>

@@ -22,6 +22,8 @@ export * from "./desk/client";
 export * from "./desk/threads";
 export * from "./desk/rule";
 export * from "./atlas";
+export * from "./atlasCard";
+export * from "../webview/chat/atlasaddr";
 export * from "./fileLinks";
 export * from "./mcpServer";
 export * from "./diagnostics";

@@ -17,6 +17,40 @@ if (process.env.FAKE_ATLAS_JUNK) {
   process.stdout.write("not json\n");
   process.exit(0);
 }
+if (process.argv[2] === "card") {
+  const mode = process.env.FAKE_ATLAS_CARD || "ok";
+  const address = process.argv[3];
+  if (mode === "old") {
+    process.stderr.write("embarch-atlas: error: argument verb: invalid choice: 'card'\n");
+    process.exit(2);
+  }
+  if (mode === "fail") {
+    process.stderr.write("Traceback (most recent call last):\nKeyError: 'nodes'\n");
+    process.exit(1);
+  }
+  if (mode === "missing") {
+    process.stdout.write(JSON.stringify({ schema: 1, address, error: "not in this atlas" }) + "\n");
+    process.exit(3);
+  }
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="200"><rect width="320" height="200" fill="#1e1f22"/><circle cx="160" cy="100" r="5" fill="#e5c07b"/></svg>';
+  const arg = (k) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : null; };
+  const marks = process.argv.flatMap((a, i) => (process.argv[i - 1] === "--mark" ? [a] : []));
+  const asked = arg("--for-atlas");
+  const out = JSON.stringify({
+    schema: 1, address, was: null, marks,
+    atlas: { id: "pl1@a1b2c3d4e5f6", commit: "a1b2c3d4e5f6", current: !asked || asked === "pl1@a1b2c3d4e5f6", asked, stale: process.env.FAKE_ATLAS_STALE ? ["commit differs from HEAD"] : [], planes: { hardware: "fresh" } },
+    label: "TP1", kind: "part", mark: "", title: "test point on PH_BUF",
+    why: [{ rung: "role", text: "test point on PH_BUF", prov: "deterministic", cite: "sch main p3" }, { rung: "tier", text: "core: pH measurement", prov: "llm-unverified", cite: null }],
+    probe: { net: { id: "net:main:PH_BUF", kind: "signal", pins: [{ part: "hw:main:U3", pin: "1", role: "pin 1 (OUT)" }], more: 0 },
+             firmware: [{ pin: "pin:PA0", periph: "periph:ADC1", use: "ADC1_IN5", node: "dt:adc1", from: "via grp:main:gain-filter" }],
+             ground: { part: "hw:main:TP7", net: "net:main:GND" }, nearby_sheet: ["hw:main:C2"], placement: null, records: [], measured: [] },
+    flight: [], problems: [], open: "#atlas?focus=hw%3Amain%3ATP1", board_entry: { file: "boards/main/nets.md", line: 5 },
+    svg, svg_view: { w: 320, h: 200, tokens: ["tp-dot"] },
+  });
+  const done = () => { process.stdout.write(out + "\n"); process.exit(0); };
+  if (mode === "slow") setTimeout(done, 6000);
+  else done();
+} else {
 const built = !process.env.FAKE_ATLAS_NOATLAS;
 const sec = (doc, kind, part, id, title, page) => ({ doc, kind, part, id, title, level: 1, page });
 process.stdout.write(
@@ -49,3 +83,4 @@ process.stdout.write(
       : [],
   }) + "\n",
 );
+}

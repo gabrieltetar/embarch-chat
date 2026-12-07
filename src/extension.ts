@@ -23,7 +23,7 @@ import { DIFF_SCHEME, DiffContent, registerProposals } from "./diff";
 import { hostHooks } from "./hostHooks";
 import { EditorContext } from "./editorContext";
 import { agentPid, jump } from "./jump";
-import { activateLauncher, serverUrl } from "./launcher/launcher";
+import { activateLauncher, ensureUiRunning, serverUrl } from "./launcher/launcher";
 import { ChatEnding, Endings, isEndingEntry } from "./ending";
 import { ReloadMemory, restoreAfterReload } from "./reload";
 import { HostCtx, assistInput, beginPromptu, headerFor } from "./views/chatHost";
@@ -429,6 +429,7 @@ export function activate(context: vscode.ExtensionContext): void {
     atlasPath: () => cfg().atlasPath,
     deskUrl,
     uiUrl: () => serverUrl(),
+    startUi: () => ensureUiRunning(),
     warning: () => warning,
     openInEditor: (sid) => openInEditor(sid),
     jump: (sid) => void jumpTo(sid),

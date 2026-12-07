@@ -20,6 +20,8 @@ import type { Usage } from "../../src/usage";
 import type { MemoryPass } from "../../src/memoryPass";
 import type { ChatEnding } from "../../src/ending";
 import type { LoginView } from "../../src/signIn";
+import type { AtlasIndex } from "../chat/atlasaddr";
+import type { AtlasCardDoc } from "../chat/atlaschip";
 
 /** The chat's card in two lines (decision 18). */
 export interface Header {
@@ -45,7 +47,7 @@ export interface ChatView {
   /** embarch-ui's address, for bench cards' links (decision 15). */
   uiUrl: string;
   /** The chat's repo's atlas, for citation links (decision 16); null without one. */
-  atlas: { docs: string[]; boards: string[] } | null;
+  atlas: { docs: string[]; boards: string[]; index?: AtlasIndex | null } | null;
   /**
    * The chat's folder's GitHub repo, `owner/repo`, from its git remote
    * (github.com only): what "PR #36" in prose and in the draft means
@@ -125,7 +127,9 @@ export type HostToChat =
   /** The Claude plan's usage, the newest any of the window's chats heard (99); null: no reading yet. */
   | { t: "usage"; usage: Usage | null }
   /** The periodic memory pass (98): when it last ran and whether it is due; null: not set up, so nothing shows. */
-  | { t: "memoryPass"; pass: MemoryPass | null };
+  | { t: "memoryPass"; pass: MemoryPass | null }
+  | { t: "atlasCard"; key: string; card?: AtlasCardDoc; error?: string }
+  | { t: "atlasOpened"; key: string; error?: string };
 
 /** What a kept reply is on the work item: the desk's note kinds a reply can be. */
 export type KeepKind = "finding" | "decision";
@@ -180,6 +184,8 @@ export type ChatToHost =
   | { t: "openFile"; path: string; line?: number }
   | { t: "openLink"; url: string }
   | { t: "atlas"; doc?: string; page?: number; board?: string; ref?: string }
+  | { t: "atlasCard"; key: string; address: string; marks: string[]; atlas: string | null; note: string | null; theme: "dark" | "light" }
+  | { t: "atlasOpen"; key: string; address: string; marks: string[]; atlas: string | null; note: string | null; theme: "dark" | "light" }
   | { t: "mention"; q: string }
   | { t: "jump" }
   | { t: "openInEditor" }

@@ -1095,6 +1095,41 @@ await check("atlas citations become links when the repo has an atlas", async () 
   assert.equal((await text("a.cite")).length, 0, "no atlas, no links");
 });
 
+await check("atlas addresses and map links become chips; the first click asks for a card, the second opens the atlas", async () => {
+  const index = { atlas: "pl1@a1b2c3d4e5f6", addresses: { "hw:main:TP1": ["TP1", ""], "net:main:PH_BUF": ["PH_BUF", ""], "grp:main:probe-buffer": ["Probe input buffer", "?"] } };
+  const view = { ...OURS, atlas: { docs: [], boards: ["main"], index } };
+  const prose = "Probe the buffer output on [TP1](#atlas?focus=hw:main:TP1&mark=net:main:PH_BUF&atlas=pl1@a1b2c3d4e5f6), or in prose grp:main:probe-buffer and `net:main:PH_BUF`; hw:other:X stays text.";
+  const say = { t: "event", e: { type: "assistant", message: { id: "m-chip", content: [{ type: "text", text: prose }] }, parent_tool_use_id: null } };
+  await send([snapshot({}, view), say, toolCall("toolu_ml", "mcp__embarch-atlas__map_link", { entities: ["hw:main:TP1"] })]);
+  assert.deepEqual(await text("a.atlas-chip"), ["◈ TP1 · PH_BUF", "◈ Probe input buffer ?", "◈ PH_BUF", "◈ TP1"]);
+  assert.ok((await text(".bubble, .msg, body")).join("").includes("hw:other:X stays text"));
+  await clearPosts();
+  await click("a.atlas-chip", "TP1 · PH_BUF");
+  const ask = (await posts()).find((x) => x.t === "atlasCard");
+  assert.deepEqual({ ...ask, key: undefined }, { t: "atlasCard", key: undefined, address: "hw:main:TP1", marks: ["net:main:PH_BUF"], atlas: "pl1@a1b2c3d4e5f6", note: null, theme: ask.theme });
+  assert.deepEqual(await text(".atlas-card .atlas-card-line"), ["reading hw:main:TP1 from the atlas…"]);
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="200"><rect width="320" height="200" fill="#222"/></svg>';
+  const card = { address: "hw:main:TP1", was: null, atlas: { id: "pl1@a1b2c3d4e5f6", commit: "a1b2c3d4e5f6", current: true, asked: null, stale: [] }, label: "TP1", kind: "part", title: "test point on PH_BUF",
+    why: [{ text: "core: pH measurement", prov: "llm-unverified", cite: null }],
+    probe: { net: { id: "net:main:PH_BUF", kind: "signal", pins: [{ part: "hw:main:U3", pin: "1", role: "pin 1 (OUT)" }], more: 0 }, firmware: [{ pin: "pin:PA0", periph: "periph:ADC1", use: "ADC1_IN5", node: "dt:adc1", from: "current" }], ground: { part: "hw:main:TP7", net: "net:main:GND" }, nearby_sheet: [], placement: null },
+    flight: [], problems: [], board_entry: { file: "boards/main/nets.md", line: 5 }, svg };
+  await send([{ t: "atlasCard", key: ask.key, card }]);
+  const lines = await text(".atlas-card .atlas-card-line");
+  assert.ok(lines.includes("core: pH measurement [proposed]"), lines.join(" | "));
+  assert.ok(lines.includes("Net PH_BUF (signal): U3 pin 1 (OUT)") && lines.includes("Side: not known: the atlas has read no board layout"));
+  assert.ok((await exec("return document.querySelector('.atlas-card img.atlas-crop').src")).startsWith("data:image/svg+xml"));
+  await clearPosts();
+  await exec("document.querySelector('.atlas-card img.atlas-crop').click()");
+  assert.equal((await posts()).filter((x) => x.t === "atlasOpen" && x.address === "hw:main:TP1").length, 1);
+  await send([{ t: "atlasOpened", key: ask.key, error: "embarch-ui has another project open" }]);
+  assert.ok((await text(".atlas-card .notice")).includes("embarch-ui has another project open"));
+  await click("a.atlas-chip", "TP1 · PH_BUF");
+  assert.equal((await text(".atlas-card")).length, 0, "a second click on the chip folds the card");
+  await send([snapshot({}, OURS), say]);
+  assert.equal((await text("a.atlas-chip")).length, 0, "no atlas, no chips");
+  await shot("chat-atlas-chip");
+});
+
 await check("a section the linker wrote is a citation link in prose, whole line kept as text around it", async () => {
   const say = { t: "event", e: { type: "assistant", message: { id: "m-sec", content: [{ type: "text", text: 'See abc123@A p14 §7.3 "Protection features" first.' }] }, parent_tool_use_id: null } };
   await send([snapshot({}, { ...OURS, atlas: { docs: ["abc123@A"], boards: [] } }), say]);

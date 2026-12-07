@@ -201,6 +201,14 @@ async function start(): Promise<void> {
   }
 }
 
+export async function ensureUiRunning(): Promise<string | null> {
+  const state = await refresh();
+  if (state === "running" || state === "external") return null;
+  if (state === "missing") return `${UNIT} is not installed. ${INSTALL_HINT}`;
+  if (!(await drive("start"))) return `systemctl --user start ${UNIT} failed`;
+  return (await answered()) ? null : `${serverUrl()} did not answer within ${READY_MS / 1000} s`;
+}
+
 async function stop(): Promise<void> {
   const state = await refresh();
   if (state === "missing") {

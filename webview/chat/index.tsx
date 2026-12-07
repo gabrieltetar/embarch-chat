@@ -35,6 +35,7 @@ import { benchRenderer } from "./bench";
 import { BackgroundPanel, BackgroundToggle } from "./background";
 import { Queued } from "./queue";
 import { setAtlas } from "./atlas";
+import { atlasCardReply, atlasOpenReply, setAtlasIndex } from "./atlaschip";
 import "./reflinks";
 import { setChatRepo, setRefs } from "./refs";
 import { FOOTER_COMMANDS, footerCommand } from "./settings";
@@ -277,6 +278,7 @@ function App() {
         case "snapshot":
           uiUrl = m.view.uiUrl;
           setAtlas(m.view.atlas);
+          setAtlasIndex(m.view.atlas?.index, m.view.uiUrl);
           setChatRepo(m.view.githubRepo);
           live.current = m.state;
           stick.current = true;
@@ -320,6 +322,12 @@ function App() {
           return;
         case "editor":
           setEditor(m.editor);
+          return;
+        case "atlasCard":
+          atlasCardReply(m);
+          return;
+        case "atlasOpened":
+          atlasOpenReply(m);
           return;
         case "refs":
           setRefs(m.refs);
