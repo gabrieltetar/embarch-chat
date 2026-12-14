@@ -1441,7 +1441,7 @@ const ghostStream = (name, seq, draft) => {
   out.push({ t: "ghost", seq, text: core.cleanCompletion(draft, haikuAnswer(name).completion), done: true });
   return out;
 };
-const LIBRARY = [...core.readLibrary(path.join(root, "plugin"), path.join(here, "fixtures", "none")), { name: "notes", category: "Other", source: "user", kind: "command", description: "A command of the owner's own" }];
+const LIBRARY = [...core.readLibrary(path.join(here, "fixtures", "library", "embarch-api"), path.join(here, "fixtures", "none")), { name: "notes", category: "Other", source: "user", kind: "command", description: "A command of the owner's own" }];
 let sidN = 0;
 /** A fresh composer: its own session id, the assistant on or off. */
 const fresh = async (over = {}, assistant = true) => {
@@ -1684,7 +1684,7 @@ await check("the 💡 by keyboard, as IntelliSense: ↓ focuses and previews a c
   const lib = await text(".menu.library .menu-item.on .menu-item-label");
   assert.equal(lib.length, 1, "↓ focuses the first entry");
   await type(ENTER);
-  assert.match(await value(), new RegExp(`^/embarch-chat:${lib[0].slice(1)} for this repo$`));
+  assert.match(await value(), new RegExp(`^/embarch-api:${lib[0].slice(1)} for this repo$`));
 });
 
 const inInput = () => exec("return document.activeElement === document.querySelector('.composer textarea')");
@@ -2472,7 +2472,7 @@ await check("the 📚: one submenu per category; a click puts /<name> in the dra
   await shot("library-menu");
   await pick(".menu.library .menu-item", "/embarch-permissions");
   await settle();
-  assert.equal(await value(), "/embarch-chat:embarch-permissions for this repo", "a plugin's entry, namespaced as the CLI lists it");
+  assert.equal(await value(), "/embarch-api:embarch-permissions for this repo", "a plugin's entry, namespaced as the CLI lists it");
   await click(".library");
   await settle();
   await hover(".menu.library .menu-cat", "Other");
@@ -2488,9 +2488,9 @@ await check("the 📚: one submenu per category; a click puts /<name> in the dra
   await exec("document.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape'}))");
   await settle();
   // `/` lists the library's entries with the session's own commands.
-  await fresh({ slashCommands: ["compact", "embarch-chat:build-flash-verify"] });
+  await fresh({ slashCommands: ["compact", "embarch-api:build-flash-verify"] });
   await type("/b");
-  assert.deepEqual(await text(".popup div"), ["/embarch-chat:build-flash-verifyBench", "/btwa side question, not part of the conversation"]);
+  assert.deepEqual(await text(".popup div"), ["/embarch-api:build-flash-verifyBench", "/btwa side question, not part of the conversation"]);
 });
 
 // ------------------------------------------------------------ history (decisions 73–75)

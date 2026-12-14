@@ -24,7 +24,7 @@ const BASE = {
   lastReply:
     "The widget driver now builds. I changed `src/widget.c` so the blink period comes from the devicetree, and the unit tests pass. I have not flashed it yet.",
   item: { key: "ABC-123", title: "Make the widget blink", state: "In Progress", prs: ["PR #42 open"] },
-  library: ["embarch-chat:embarch-permissions", "embarch-chat:embarch-claude-md", "embarch-chat:build-flash-verify"],
+  library: ["embarch-api:embarch-permissions", "embarch-api:embarch-claude-md", "embarch-api:build-flash-verify"],
   context: { percentage: 34, totalTokens: 68000, maxTokens: 200000 },
 };
 

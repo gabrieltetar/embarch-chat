@@ -35,7 +35,7 @@ const INPUT = {
   draft: "",
   lastReply: "The widget driver now builds.",
   item: { key: "ABC-123", title: "Make the widget blink", state: "In Progress", prs: ["PR #42 open"] },
-  library: ["embarch-chat:build-flash-verify"],
+  library: ["embarch-api:build-flash-verify"],
   context: { percentage: 34, totalTokens: 68000, maxTokens: 200000 },
 };
 
@@ -153,7 +153,7 @@ test("the prompts carry what the assistant sees (27), and the draft only where i
   const i = { ...INPUT, draft: "now flash it on the", lastReply: "x".repeat(9000) };
   const g = core.ghostPrompt(i);
   assert.match(g, /^TASK: ghost/);
-  for (const s of ["ABC-123 Make the widget blink · In Progress · PR #42 open", "34% of 200K", "/embarch-chat:build-flash-verify", "<draft>now flash it on the</draft>"]) assert.ok(g.includes(s), s);
+  for (const s of ["ABC-123 Make the widget blink · In Progress · PR #42 open", "34% of 200K", "/embarch-api:build-flash-verify", "<draft>now flash it on the</draft>"]) assert.ok(g.includes(s), s);
   assert.ok(g.length < 6000, "the last reply is capped");
   assert.match(core.cardsPrompt(i), /^TASK: cards/);
   // Only the references, when there are some: what a prompt lacks and how high-context work is carried is Promptu's (97).
@@ -427,20 +427,33 @@ test("the history reads transcripts of the last 30 days, counts repeats, and rea
 
 // ------------------------------------------------------------ the library (7, 13, 38, 39)
 
-test("the plugin holds the decided entries, each with its category", () => {
-  const entries = core.pluginEntries(path.join(root, "plugin"));
+const benchFixture = path.join(here, "fixtures", "library", "embarch-api");
+
+test("the library's plugin is the bench plugin installed in the session's login", () => {
+  const login = scratch();
+  assert.equal(core.installedPluginDir(login), null, "no installed_plugins.json");
+  fs.mkdirSync(path.join(login, "plugins"));
+  const write = (plugins) => fs.writeFileSync(path.join(login, "plugins", "installed_plugins.json"), JSON.stringify({ version: 2, plugins }));
+  write({ "embarch-desk@embarch": [{ scope: "user", installPath: benchFixture }] });
+  assert.equal(core.installedPluginDir(login), null, "another plugin only");
+  write({ "embarch-api@embarch": [{ scope: "user", installPath: path.join(login, "gone") }] });
+  assert.equal(core.installedPluginDir(login), null, "an install path that is not there");
+  write({ "embarch-api@embarch": [{ scope: "user", installPath: benchFixture, version: "0.0.1" }] });
+  assert.equal(core.installedPluginDir(login), benchFixture);
+  assert.equal(core.BENCH_PLUGIN, "embarch-api@embarch");
+});
+
+test("the bench plugin's entries carry their category and its name", () => {
+  const entries = core.pluginEntries(benchFixture);
   assert.deepEqual(
     entries.map((e) => [e.name, e.kind, e.category, e.plugin]).sort(),
     [
-      ["build-flash-verify", "skill", "Bench", "embarch-chat"],
-      ["embarch-claude-md", "command", "Repo setup", "embarch-chat"],
-      ["embarch-permissions", "command", "Repo setup", "embarch-chat"],
+      ["build-flash-verify", "skill", "Bench", "embarch-api"],
+      ["embarch-claude-md", "command", "Repo setup", "embarch-api"],
+      ["embarch-permissions", "command", "Repo setup", "embarch-api"],
     ],
   );
   for (const e of entries) assert.ok(e.description && e.description.length > 20, e.name);
-  const mk = JSON.parse(fs.readFileSync(path.join(root, ".claude-plugin", "marketplace.json"), "utf8"));
-  assert.equal(mk.plugins[0].source, "./plugin");
-  assert.equal(mk.plugins[0].name, entries[0].plugin);
 });
 
 test("the library: the plugin's entries and the owner's commands, by category, Other last", () => {
@@ -449,7 +462,7 @@ test("the library: the plugin's entries and the owner's commands, by category, O
   fs.writeFileSync(path.join(user, "notes.md"), "Just a prompt, no frontmatter.\n");
   fs.writeFileSync(path.join(user, "client", "release.md"), '---\ndescription: "Cut a release"\ncategory: Git\n---\nbody\n');
   fs.writeFileSync(path.join(user, "embarch-permissions.md"), "---\ncategory: Mine\n---\nthe owner's own\n");
-  const lib = core.readLibrary(path.join(root, "plugin"), user);
+  const lib = core.readLibrary(benchFixture, user);
   const by = core.byCategory(lib);
   assert.deepEqual(
     by.map((g) => [g.category, g.entries.map((e) => e.name)]),
@@ -466,10 +479,10 @@ test("the library: the plugin's entries and the owner's commands, by category, O
 });
 
 test("an entry is typed as the session knows it: a plugin's as <plugin>:<name>", () => {
-  const e = { name: "embarch-permissions", category: "Repo setup", source: "plugin", plugin: "embarch-chat", kind: "command" };
+  const e = { name: "embarch-permissions", category: "Repo setup", source: "plugin", plugin: "embarch-api", kind: "command" };
   const mine = { name: "notes", category: "Other", source: "user", kind: "command" };
-  assert.equal(core.invocation(e, []), "embarch-chat:embarch-permissions", "before the session starts");
-  assert.equal(core.invocation(e, ["compact", "embarch-chat:embarch-permissions"]), "embarch-chat:embarch-permissions");
+  assert.equal(core.invocation(e, []), "embarch-api:embarch-permissions", "before the session starts");
+  assert.equal(core.invocation(e, ["compact", "embarch-api:embarch-permissions"]), "embarch-api:embarch-permissions");
   assert.equal(core.invocation(e, ["compact", "embarch-permissions"]), "embarch-permissions");
   assert.equal(core.invocation(e, ["compact"]), null, "the plugin is not installed");
   assert.equal(core.invocation(mine, ["compact", "notes"]), "notes");

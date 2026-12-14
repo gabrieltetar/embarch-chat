@@ -11,7 +11,7 @@ import * as vscode from "vscode";
 import { HaikuAssistant } from "./assistant/assistant";
 import { PromptHistory } from "./assistant/history";
 import { LibraryEntry } from "./library/entries";
-import { readLibrary } from "./library/files";
+import { installedPluginDir, readLibrary } from "./library/files";
 import { ChatManager, ChatRecord, DeskDue } from "./chats";
 import { chatStatus } from "./wire/reducer";
 import { resolveDeskEndpoint } from "./desk/rule";
@@ -362,11 +362,11 @@ export function activate(context: vscode.ExtensionContext): void {
   const historyTimer = setInterval(refreshHistory, 10 * MIN);
   context.subscriptions.push({ dispose: () => (clearTimeout(historyStart), clearInterval(historyTimer)) });
 
-  // The library: this repo's own plugin, shipped inside the extension, and ~/.claude/commands (decisions 13, 38).
-  const pluginDir = path.join(context.extensionUri.fsPath, "plugin");
   let libraryCache: { at: number; entries: LibraryEntry[] } = { at: 0, entries: [] };
   const library = () => {
-    if (Date.now() - libraryCache.at > 30_000) libraryCache = { at: Date.now(), entries: readLibrary(pluginDir) };
+    if (Date.now() - libraryCache.at > 30_000) {
+      libraryCache = { at: Date.now(), entries: readLibrary(installedPluginDir(spawnEnv().CLAUDE_CONFIG_DIR)) };
+    }
     return libraryCache.entries;
   };
 

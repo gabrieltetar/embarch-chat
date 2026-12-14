@@ -1,9 +1,7 @@
 // The library (decisions 7, 13, 38): an entry is a
 // Claude Code command or skill, a `.md` file with frontmatter, so it works in
-// the terminal, Claude Code's own panel and the fleet as well as here. Two
-// folders: the generic entries in this repo's own plugin (shipped inside the
-// extension), and the owner's `~/.claude/commands`, where an entry naming a
-// client lives — never in a repo. Entries sit behind the 📚 by the input,
+// the terminal, Claude Code's own panel and the fleet as well as here.
+// Entries sit behind the 📚 by the input,
 // one submenu per `category:` from their own frontmatter (none is Other).
 
 import * as fs from "fs";
@@ -89,6 +87,24 @@ export function pluginEntries(pluginDir: string): LibraryEntry[] {
 
 export function userCommandsDir(): string {
   return path.join(process.env.CLAUDE_CONFIG_DIR ?? path.join(os.homedir(), ".claude"), "commands");
+}
+
+export const BENCH_PLUGIN = "embarch-api@embarch";
+
+export function installedPluginDir(configDir: string | undefined, id = BENCH_PLUGIN): string | null {
+  const root = configDir || path.join(os.homedir(), ".claude");
+  try {
+    const installed = JSON.parse(fs.readFileSync(path.join(root, "plugins", "installed_plugins.json"), "utf8"));
+    const records: unknown = installed?.plugins?.[id];
+    if (!Array.isArray(records)) return null;
+    for (const r of records) {
+      const dir = typeof r?.installPath === "string" ? r.installPath : null;
+      if (dir && fs.existsSync(path.join(dir, ".claude-plugin", "plugin.json"))) return dir;
+    }
+  } catch {
+    return null;
+  }
+  return null;
 }
 
 /** The library: the plugin's entries, then the owner's own; a name the owner reuses is theirs. */
