@@ -391,7 +391,7 @@ test("desk_* tools: the work item by its name, linking to its card on the Desk",
   assert.deepEqual([line.label, line.url], ["Make the widget blink", `${UI}#desk?item=w12`]);
   assert.equal(subj(`${DESK}desk_whoami`, { session_id: "s" }, { work_item: { id: "w12", title: "Make the widget blink" } }).id, "desk:w12");
   assert.equal(subj(`${DESK}desk_list_items`, {}, { items: [] }), null);
-  assert.equal(subj(`${DESK}harvest_entries`, {}, {}), null);
+  assert.equal(subj(`${DESK}time_entries`, {}, {}), null);
   assert.equal(core.stepSubject(step(`${DESK}desk_set_work_item`, {}, { item_id: "w12", title: "x" }), { uiUrl: "", own: null }).url, undefined, "no UI address, no link");
 });
 

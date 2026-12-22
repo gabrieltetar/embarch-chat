@@ -31,12 +31,6 @@ export class DeskError extends Error {
   }
 }
 
-/**
- * The desk's URL, when it is this machine's: plain http on a loopback
- * address. The desk runs beside the window and its token is a key to the
- * owner's Linear, Harvest and chats, so nothing else is ever called with it
- * — whatever a setting says.
- */
 export function loopbackUrl(raw: string): URL | null {
   let u: URL;
   try {
