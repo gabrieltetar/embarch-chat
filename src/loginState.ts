@@ -98,7 +98,7 @@ export function recordSession(s: LoginState, sessionId: string, login: string): 
 
 /**
  * The login a chat runs under: the one on record for it, else `to` (a hand-off
- * to another login, 126), else the one on record for the chat it carries on
+ * to another login, 129), else the one on record for the chat it carries on
  * from (a fork's parent, a handoff's old chat), else the window's. A name no
  * longer configured counts as no record. `recorded` is false when the answer
  * should be written down.

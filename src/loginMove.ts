@@ -1,4 +1,4 @@
-// A chat handed to another login with its whole history (decision 126):
+// A chat handed to another login with its whole history (decision 129):
 // which logins a chat may move to, and the lines it shows. The move itself
 // is a fork (73) under the other login, in the chat's own panel (103);
 // extension.ts runs it.

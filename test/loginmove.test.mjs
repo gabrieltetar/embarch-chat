@@ -1,4 +1,4 @@
-// A chat handed to another login with its whole history (decision 126): the
+// A chat handed to another login with its whole history (decision 129): the
 // login a hand-off's new session goes on record with, the colour a login is
 // drawn in, which logins a chat may move to (both keep the folder's
 // transcripts in one place), and where the fork resumes.

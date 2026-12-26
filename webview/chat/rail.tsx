@@ -445,7 +445,7 @@ function UsageRow({ name, w, now, heard }: { name: string; w: UsageWindow | null
  * The Usage card (99), opened by a click on its icon: the 5-hour session's and the
  * week's share of the Claude plan used, with when each resets, as the
  * newest `rate_limit_event` any chat of this window on the chat's own login
- * heard says them, the login named in its colour (126).
+ * heard says them, the login named in its colour (129).
  */
 export function UsageCard(p: { usage: Usage | null; login: { label: string; color: string | null } | null; focusIn: boolean; onClose: () => void }) {
   const now = useNow(30_000, true);

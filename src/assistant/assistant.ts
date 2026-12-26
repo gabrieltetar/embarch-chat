@@ -18,7 +18,7 @@ export interface AssistantSettings {
   log: (line: string) => void;
   /** For tests: the env each call runs with. */
   env?: NodeJS.ProcessEnv;
-  /** The env a chat's calls run with: its own login's (126). Wins over `env`. */
+  /** The env a chat's calls run with: its own login's (129). Wins over `env`. */
   envFor?: (sid: string) => NodeJS.ProcessEnv;
   /** True while the chat's login's token is due or its warm-up runs (105): no call starts, so none refreshes it or is killed holding its lock. */
   quiet?: (sid: string) => boolean;

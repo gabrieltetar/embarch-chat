@@ -1,5 +1,5 @@
 // The chat's own login in its header, and a hand-off to another login with
-// the whole conversation (decision 126). The chip is the login's label in
+// the whole conversation (decision 129). The chip is the login's label in
 // its colour, ⚠ while another login holds the same account (106); a click
 // opens the card — Continue on the other login, or Stay. A limit hit or an
 // expired sign-in offers the same move in one click.

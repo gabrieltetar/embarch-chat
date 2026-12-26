@@ -112,7 +112,7 @@ test("a per-model weekly limit is never the Weekly window and never colours the 
   assert.equal(s.of("a").models.seven_day_opus.used, 0.8);
 });
 
-test("each login keeps its own reading: a chat on one never moves the other's (126)", () => {
+test("each login keeps its own reading: a chat on one never moves the other's (129)", () => {
   const s = new core.UsageStore();
   s.take("/home/x/.claude-work", { status: "allowed", unifiedWindows: { five_hour: W(0.9), seven_day: W(0.5) } });
   s.take("/home/x/.claude-personal", { status: "allowed", unifiedWindows: { five_hour: W(0.1), seven_day: W(0.2) } });

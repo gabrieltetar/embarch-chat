@@ -1,5 +1,5 @@
 // A chat handed to another login with its whole history, through the
-// extension (decision 126): two logins whose folder's transcripts are
+// extension (decision 129): two logins whose folder's transcripts are
 // linked into one, the chip's data on the page, the hand-off from the page,
 // the new session on the other login with the CLI's own fork of the whole
 // conversation, the old chat's line, and the window's pick when asked.

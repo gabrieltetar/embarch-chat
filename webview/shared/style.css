@@ -2822,7 +2822,7 @@ body.in-editor .rail-col {
   align-self: flex-start;
 }
 
-/* The chat's own login in its header (decision 126): the label's text alone,
+/* The chat's own login in its header (decision 129): the label's text alone,
    in the login's colour and dimmed toward the background (the owner's call:
    no border or fill, which read too bright), ⚠ while another login holds the
    same account; its card hands the chat to another login. Next to the

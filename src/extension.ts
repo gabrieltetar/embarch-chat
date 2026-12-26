@@ -181,7 +181,7 @@ export function activate(context: vscode.ExtensionContext): void {
     const item = loginItem(windowLogin(), Object.fromEntries(Object.entries(logins).map(([name, l]) => [name, readAccount(l.configDir)])));
     loginStatus.text = item.text;
     loginStatus.tooltip = item.tooltip;
-    // Plain and dimmed, never the login's colour (126, the owner's call): only a warning keeps the bar's own.
+    // Plain and dimmed, never the login's colour (129, the owner's call): only a warning keeps the bar's own.
     loginStatus.color = item.warn ? undefined : new vscode.ThemeColor("descriptionForeground");
     loginStatus.show();
   };
@@ -378,7 +378,7 @@ export function activate(context: vscode.ExtensionContext): void {
 
   /**
    * What runs beside a chat — Haiku's calls, Promptu's runs — runs on the
-   * chat's own login (126), so a chat handed off from a login out of quota
+   * chat's own login (129), so a chat handed off from a login out of quota
    * stops spending it. A container chat's, or one this window does not
    * hold, takes the window's.
    */
@@ -413,7 +413,7 @@ export function activate(context: vscode.ExtensionContext): void {
   );
   // The plan's usage for the rail's icon (99): the newest rate_limit_event any of this window's chats heard.
   const usage = new UsageStore();
-  /** Whose numbers a chat's Usage icon shows: its own login's (126). A container's all share one key. */
+  /** Whose numbers a chat's Usage icon shows: its own login's (129). A container's all share one key. */
   const usageKey = (rec: ChatRecord): string => chatLoginOf(rec)?.dir ?? "container";
   manager.on("event", (sid: string, e: WireMessage) => {
     const rec = e.type === "rate_limit_event" ? manager.get(sid) : undefined;
@@ -771,7 +771,7 @@ export function activate(context: vscode.ExtensionContext): void {
     body: AssignBody | null,
     cwd: string,
     label: string | null,
-    opts: { onRefusal?: (why: string) => void; fork?: { from: string; at: string; events: WireMessage[] }; mode?: string; /** Shown where the owner is looking, not opened (a handoff takes over its chat's panel instead, 103). */ quiet?: boolean; /** The chat whose login it keeps (106): a handoff's. */ loginFrom?: string; /** The login it runs on instead: a hand-off to another login's (126). */ login?: string } = {},
+    opts: { onRefusal?: (why: string) => void; fork?: { from: string; at: string; events: WireMessage[] }; mode?: string; /** Shown where the owner is looking, not opened (a handoff takes over its chat's panel instead, 103). */ quiet?: boolean; /** The chat whose login it keeps (106): a handoff's. */ loginFrom?: string; /** The login it runs on instead: a hand-off to another login's (129). */ login?: string } = {},
   ): Promise<ChatRecord | null> {
     const sid = crypto.randomUUID();
     let itemId: string | null = null;
@@ -970,7 +970,7 @@ export function activate(context: vscode.ExtensionContext): void {
     return true;
   }
 
-  // ------------------------------------------------------------ a hand-off to another login (126)
+  // ------------------------------------------------------------ a hand-off to another login (129)
 
   /** The window's pick for new chats (101, 106): the picker's, or a hand-off's when the owner ticks it. */
   async function setPick(name: string): Promise<void> {
@@ -988,7 +988,7 @@ export function activate(context: vscode.ExtensionContext): void {
   const moveWindowFor = new Map<string, boolean>();
 
   /**
-   * The owner hands a chat to another login with its whole history (126):
+   * The owner hands a chat to another login with its whole history (129):
    * at once, or once the running turn ends, while what the owner writes
    * meanwhile waits for the new session. Only a login the chat's view
    * offers: this window's chat, on the host, in a folder whose transcripts

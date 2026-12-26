@@ -226,13 +226,13 @@ await check("header: key, title, status, PR, today's time, Desk link", async () 
   assert.ok((await posts()).some((p) => p.t === "setStatus" && p.stateId === "s3"));
 });
 
-// ------------------------------------------------------------ the chat's login (126)
+// ------------------------------------------------------------ the chat's login (129)
 
 const LOGIN = { label: "personal", account: "a@example.com (Example)", sameAs: [], expired: false, signing: false, color: "charts.blue", targets: [{ label: "work", color: "charts.orange" }] };
 const talked = () => events(outLines("basic"));
 const postsNamed = async (t) => (await posts()).filter((p) => p.t === t);
 
-await check("the header names the chat's login in its colour, beside the meter; the card hands it to the other login (126)", async () => {
+await check("the header names the chat's login in its colour, beside the meter; the card hands it to the other login (129)", async () => {
   await send([snapshot({}, { ...OURS, login: LOGIN }), ...talked()]);
   assert.deepEqual(await text(".header .login-chip"), ["personal"]);
   // The theme's colour as VS Code would set it: the chip is drawn in it.
@@ -265,7 +265,7 @@ await check("the header names the chat's login in its colour, beside the meter; 
   await shot("login-chip");
 });
 
-await check("the chip: ⚠ when another login holds the account; no card with nowhere to go or no conversation; a waiting hand-off says so and a click cancels it (126)", async () => {
+await check("the chip: ⚠ when another login holds the account; no card with nowhere to go or no conversation; a waiting hand-off says so and a click cancels it (129)", async () => {
   await send([snapshot({}, { ...OURS, login: { ...LOGIN, sameAs: ["work"] } }), ...talked()]);
   assert.deepEqual(await text(".header .login-chip"), ["⚠ personal"]);
   await send([snapshot({}, { ...OURS, login: { ...LOGIN, targets: [] } }), ...talked()]);
@@ -280,7 +280,7 @@ await check("the chip: ⚠ when another login holds the account; no card with no
   assert.equal((await text(".login-card")).length, 0, "no card while one waits");
 });
 
-await check("a usage limit's line and an expired sign-in's card offer the other login in one click, the window following (126)", async () => {
+await check("a usage limit's line and an expired sign-in's card offer the other login in one click, the window following (129)", async () => {
   const wait = { limit: "five_hour", window: "session", resetsAt: Math.floor(Date.now() / 1000) + 3600, armed: true, hitAt: Date.now() };
   await send([snapshot({ limitWait: wait }, { ...OURS, login: LOGIN }), ...talked()]);
   await clearPosts();

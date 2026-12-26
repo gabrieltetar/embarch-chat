@@ -246,9 +246,9 @@ export class Chat extends EventEmitter implements HandoffPort {
   /** Continues sent in a row whose turn the limit turned back before any step ran (109); the running turn answers one. */
   private fruitless = 0;
   private autoTurn = false;
-  /** The last turn ended on its login, a usage limit or an expired sign-in (126): a hand-off to another login sends the continue first. */
+  /** The last turn ended on its login, a usage limit or an expired sign-in (129): a hand-off to another login sends the continue first. */
   private stoppedByLogin = false;
-  /** A hand-off to another login waiting for the running turn (126), and the messages that wait with it for the new session. */
+  /** A hand-off to another login waiting for the running turn (129), and the messages that wait with it for the new session. */
   private moveTo: string | null = null;
   private moveHeld: Array<{ text: string; entry: string }> = [];
 
@@ -521,7 +521,7 @@ export class Chat extends EventEmitter implements HandoffPort {
         }
         if (!own) this.afterTurnLimit();
         void this.refreshContext();
-        // A hand-off waiting for this turn goes now (126).
+        // A hand-off waiting for this turn goes now (129).
         if (this.moveTo !== null && !own) this.emit("moveDue", this.moveTo);
       } else if (o.type === "system" && (o.subtype === "background_tasks_changed" || o.subtype === "task_notification")) {
         this.touch();
@@ -601,7 +601,7 @@ export class Chat extends EventEmitter implements HandoffPort {
     const n = ++this.sent;
     // Behind a /compact's held rest, it waits too: it must not overtake it (36).
     const held = this.held.length > 0;
-    // A hand-off to another login waits for the turn: this goes with it, to the new session (126).
+    // A hand-off to another login waits for the turn: this goes with it, to the new session (129).
     const moving = this.moveTo !== null;
     this.dispatch({ type: "_sent", n, text, images: images.length, at: Date.now(), uuid, ...(held || moving ? { held: true } : {}), ...(context.length ? { context } : {}) });
     const out = outgoing(text, images, context, extra.pastes);
@@ -970,7 +970,7 @@ export class Chat extends EventEmitter implements HandoffPort {
     this.autoTurn = true;
   }
 
-  // ------------------------------------------------- a hand-off to another login (126)
+  // ------------------------------------------------- a hand-off to another login (129)
 
   /** Whether the last turn ended on its login: a usage limit or an expired sign-in. */
   get loginStopped(): boolean {

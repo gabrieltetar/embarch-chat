@@ -99,11 +99,11 @@ export interface HostCtx {
   runs: PromptuRuns;
   /** The EmbArch parts a chat has, for the pass's `--have` (96): `desk`, `embarch-api`. */
   promptuHave: (rec: ChatRecord) => string[];
-  /** The Claude plan's usage, per login: the newest any chat of the window on it heard (99, 126). */
+  /** The Claude plan's usage, per login: the newest any chat of the window on it heard (99, 129). */
   usage: UsageStore;
-  /** Whose usage a chat's icon shows: its login's key in `usage` (126). */
+  /** Whose usage a chat's icon shows: its login's key in `usage` (129). */
   usageKey: (rec: ChatRecord) => string;
-  /** The environment what runs beside a chat runs with, Promptu's pass included: its own login's (126). */
+  /** The environment what runs beside a chat runs with, Promptu's pass included: its own login's (129). */
   besideEnv: (sid: string) => NodeJS.ProcessEnv;
   /** The memory pass's three settings (98); null unless all are set. */
   memoryPass: () => MemoryPassConfig | null;
@@ -123,7 +123,7 @@ export interface HostCtx {
   loginView: (rec: ChatRecord) => LoginView | null;
   /** Sign in again (125): a terminal runs `claude auth login` on the chat's login. */
   signIn: (rec: ChatRecord) => void;
-  /** Hands the chat to another login with its whole history (126), at once or after the running turn; `moveWindow`: new chats here use it too. */
+  /** Hands the chat to another login with its whole history (129), at once or after the running turn; `moveWindow`: new chats here use it too. */
   moveLogin: (rec: ChatRecord, to: string, moveWindow: boolean) => void;
 }
 
@@ -286,12 +286,12 @@ export class ChatHost implements vscode.Disposable {
   private onPromptuResult = (sid: string) => {
     if (sid === this.sid && this.ready) this.pushPromptuResult();
   };
-  /** A newer usage reading of a login: the page showing a chat on it (99, 126). */
+  /** A newer usage reading of a login: the page showing a chat on it (99, 129). */
   private onUsage = (login: string) => {
     const rec = this.sid ? this.ctx.chats.get(this.sid) : undefined;
     if (this.ready && rec && this.ctx.usageKey(rec) === login) this.pushUsage(rec);
   };
-  /** The chat's own login's reading, and which login it is, for the Usage icon and card (126). */
+  /** The chat's own login's reading, and which login it is, for the Usage icon and card (129). */
   private pushUsage(rec: ChatRecord | undefined): void {
     if (!rec) return this.post({ t: "usage", usage: null, login: null });
     const v = this.ctx.loginView(rec);
@@ -503,7 +503,7 @@ export class ChatHost implements vscode.Disposable {
         this.ctx.signIn(rec);
         return;
       case "moveLogin":
-        // Only a login the chat's view offered (126): the host checks again before it moves anything.
+        // Only a login the chat's view offered (129): the host checks again before it moves anything.
         if (rec.ours && typeof m.to === "string") this.ctx.moveLogin(rec, m.to, m.moveWindow === true);
         return;
       case "cancelMove":

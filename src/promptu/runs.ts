@@ -90,7 +90,7 @@ export interface BeginOpts {
    * (the owner's P2).
    */
   sendFallback?: (text: string) => void;
-  /** The chat's own login's environment: a run beside a chat runs on its login (embarch-chat decision 126). */
+  /** The chat's own login's environment: a run beside a chat runs on its login (embarch-chat decision 129). */
   env?: NodeJS.ProcessEnv;
 }
 
