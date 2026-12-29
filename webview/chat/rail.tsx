@@ -22,7 +22,7 @@ import { vscodeApi } from "../shared/vscode";
 const post = (m: unknown) => vscodeApi.postMessage(m);
 
 /** Each rail entry's icon: 16 px strokes in `currentColor`, so the theme's foreground colour is theirs (decision 94). */
-export type RailIcon = "usage" | "limits" | "memory" | "promptu" | "library" | "bulb" | "aside" | "settings";
+export type RailIcon = "usage" | "limits" | "memory" | "promptu" | "library" | "bulb" | "aside" | "outbox" | "settings";
 const RAIL_ICONS: Record<RailIcon, string> = {
   usage: "M2.5 13.5h11 M4.5 13V8 M8 13V3.5 M11.5 13V6",
   // A clock with a return arrow: it goes on by itself once the limit resets (109).
@@ -31,6 +31,7 @@ const RAIL_ICONS: Record<RailIcon, string> = {
   promptu: "M8 1.5c.4 3.6 1.9 5.1 5.5 6.5-3.6 1.4-5.1 2.9-5.5 6.5-.4-3.6-1.9-5.1-5.5-6.5C6.1 6.6 7.6 5.1 8 1.5z",
   library: "M3 2.5v11 M6.5 2.5v11 M10 3l3 10.5 M2 2.5h5 M2 13.5h5",
   aside: "M2.5 3h11v7.5h-6L5 13.5v-3H2.5z",
+  outbox: "M11 5.5L6.3 10.2a1.3 1.3 0 0 0 1.8 1.8l5.1-5.1a2.7 2.7 0 0 0-3.8-3.8L4.2 8.3a4.1 4.1 0 0 0 5.8 5.8l3.9-3.9",
   bulb: "M6 12.5h4 M6.5 14.5h3 M8 1.5a4.5 4.5 0 0 0-2.5 8.2c.6.5 1 1.1 1 2h3c0-.9.4-1.5 1-2A4.5 4.5 0 0 0 8 1.5z",
   // An eight-tooth gear (EMB-164).
   settings:

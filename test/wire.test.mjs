@@ -1433,7 +1433,7 @@ test("one short claude per login and folder answers a chat's settings before its
   assert.equal(run.env.EMBARCH_DESK_INTERNAL, "1", "the desk never sees it");
   assert.deepEqual(JSON.parse(run.argv[run.argv.indexOf("--settings") + 1]), { disableAllHooks: true }, "no hook runs");
   const inputs = fs.readFileSync(inputLog, "utf8").trim().split("\n").map((l) => JSON.parse(l).o);
-  assert.deepEqual(inputs.map((o) => o.request?.subtype ?? o.type), ["initialize", "mcp_status", "mcp_status"], "no message: no tokens, no transcript");
+  assert.deepEqual(inputs.map((o) => o.request?.subtype ?? o.type), ["initialize", "mcp_status", "mcp_status", "get_context_usage"], "no message: no tokens, no transcript");
   // Asked again within the minute: what is known, at once, and no new claude.
   const again = [];
   probes.get(env, dir, (i) => again.push(i));

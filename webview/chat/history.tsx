@@ -13,6 +13,7 @@ import type { ChatState, UserEntry } from "../../src/wire/reducer";
 import type { RewindResult } from "../../src/wire/chat";
 import type { ChatView, HostToChat, Restore } from "../shared/protocol";
 import { vscodeApi } from "../shared/vscode";
+import { LOCAL_COMMAND_RE } from "../../src/wire/outbox";
 
 const post = (m: unknown) => vscodeApi.postMessage(m);
 
@@ -454,7 +455,7 @@ export function ExportDialog() {
  * Code's panel answers them; anything else goes to Claude. True when taken.
  */
 export function localCommand(text: string, s: ChatState | null): boolean {
-  const m = /^\/(rewind|copy|export)(?:\s+(.*))?$/.exec(text.trim());
+  const m = LOCAL_COMMAND_RE.exec(text.trim());
   if (!m || !s) return false;
   if (m[1] === "rewind") openRewind();
   else if (m[1] === "export") openExport();

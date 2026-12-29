@@ -12,9 +12,7 @@
 
 import * as vscode from "vscode";
 import type { TerminalRef } from "../webview/shared/protocol";
-
-/** As many lines as Claude Code sends. */
-export const TERMINAL_LINES = 100;
+import { TERMINAL_LINES } from "./wire/outbox";
 
 /** A terminal's process id, or undefined when it has none (an extension's pseudoterminal) or does not say within a second. */
 function pidOf(t: vscode.Terminal): Promise<number | undefined> {

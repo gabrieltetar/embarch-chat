@@ -40,6 +40,7 @@ import type { LoginView } from "../../src/signIn";
 import { MODELS, MODES } from "../shared/protocol";
 import { vscodeApi } from "../shared/vscode";
 import { RailPop } from "./rail";
+import { MCP_COMMAND, REMOTE_CONTROL_RE } from "../../src/wire/outbox";
 
 const post = (m: unknown) => vscodeApi.postMessage(m);
 
@@ -90,11 +91,11 @@ export const SETTINGS_EVENT = "embarch-settings";
  */
 export function footerCommand(text: string): boolean {
   const t = text.trim();
-  if (t === "/mcp") {
+  if (t === MCP_COMMAND) {
     window.dispatchEvent(new Event(SETTINGS_EVENT));
     return true;
   }
-  const rc = /^\/remote-control(?:\s+(.+))?$/.exec(t);
+  const rc = REMOTE_CONTROL_RE.exec(t);
   if (!rc) return false;
   post({ t: "remoteControl", ...(rc[1]?.trim() ? { name: rc[1].trim() } : {}) });
   return true;

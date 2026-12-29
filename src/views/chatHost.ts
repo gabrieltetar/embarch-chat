@@ -25,6 +25,7 @@ import { INSTRUMENTS_VERB, instrumentSource, parseInstruments } from "../assista
 import { STUDIES_VERB, parseStudies, studySource } from "../assistant/refsStudies";
 import { openAt, openFileLink } from "../openFile";
 import { mentionItems, mentionOf } from "../mentions";
+import { mentionInfo } from "../mentionInfo";
 import type { WireMessage } from "../wire/types";
 import type { ChatRecord } from "../chats";
 import type { HaikuAssistant } from "../assistant/assistant";
@@ -735,6 +736,11 @@ export class ChatHost implements vscode.Disposable {
       case "mention": {
         const items = await mentionItems(m.q, chat.opts.cwd || chat.state.cwd || "");
         this.post({ t: "mentions", q: m.q, items });
+        return;
+      }
+      case "mentionInfo": {
+        const items = await mentionInfo(m.targets, chat.opts.cwd || chat.state.cwd || "");
+        this.post({ t: "mentionInfo", items });
         return;
       }
       case "jump":

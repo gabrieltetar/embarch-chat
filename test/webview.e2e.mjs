@@ -3793,7 +3793,7 @@ await check("every rail entry that opens a card opens it on a click and keeps it
 
 await check("the rail: Memory, Promptu, the 📚, the 💡, the 💬 and the settings gear down the chat's left edge, folded to their icons until the pointer is on it, which shows their names over the timeline without moving it; the 💡 and 📚 left the input's bar (94, EMB-164)", async () => {
   await fresh();
-  assert.deepEqual(await text(".rail .rail-entry .rail-label"), ["Usage", "Memory", "Promptu", "Library", "Suggestions", "Side question", "Limits", "Auto · Default"]);
+  assert.deepEqual(await text(".rail .rail-entry .rail-label"), ["Usage", "Memory", "Promptu", "Library", "Suggestions", "Side question", "Outgoing", "Limits", "Auto · Default"]);
   // Usage alone at the top, the rest at the bottom by the input (the owner's P16).
   const [col, use, mem, bulb] = await Promise.all([".rail-col", ".rail .rail-entry.usage", ".rail .rail-entry.memory", ".rail .rail-entry.settings"].map((sel) => exec("const r=document.querySelector(arguments[0]).getBoundingClientRect(); return [Math.round(r.top), Math.round(r.bottom)]", [sel])));
   assert.ok(use[0] - col[0] < 12, `Usage at the top: ${use} in ${col}`);
@@ -3807,7 +3807,7 @@ await check("the rail: Memory, Promptu, the 📚, the 💡, the 💬 and the set
   // One-colour SVGs in currentColor, no emoji and no filter (EMB-56).
   assert.deepEqual(
     await exec("return [...document.querySelectorAll('.rail .rail-entry .rail-icon')].map((i) => [i.querySelectorAll('svg path').length, i.textContent.trim(), getComputedStyle(i).filter, getComputedStyle(i.querySelector('svg')).stroke === getComputedStyle(i).color])"),
-    [1, 2, 3, 4, 5, 6, 7, 8].map(() => [1, "", "none", true]),
+    [1, 2, 3, 4, 5, 6, 7, 8, 9].map(() => [1, "", "none", true]),
     "each rail icon is one SVG path in currentColor, no text, no filter",
   );
   assert.deepEqual(await text(".composer .bar .btw"), [], "the side question left the bar for the rail");
@@ -4527,6 +4527,221 @@ await check("the Memory menu: scope, then domain, then kind, stale flags and whe
   await exec("document.body.dispatchEvent(new MouseEvent('mousedown', {bubbles:true}))");
   await settle();
   assert.equal((await text(".memory-pop")).length, 0, "a click elsewhere closes it");
+});
+
+const OUTBOX = ".rail .rail-entry.outbox";
+const obKinds = () => text(".outbox-pop .ob-row .ctx-kind");
+const obStatus = () => exec("return [...document.querySelectorAll('.outbox-pop .ob-row')].map((r) => [r.querySelector('.ctx-kind').textContent, ['goes', 'off', 'waits', 'sent', 'words'].find((c) => r.classList.contains(c))])");
+const obName = () => exec("const b=document.querySelector(arguments[0]); return [b.classList.contains('lit'), b.getAttribute('aria-label'), b.querySelectorAll('.count').length]", [OUTBOX]);
+const sendDisabled = () => exec("return document.querySelector('.composer .send .primary').disabled");
+const clearDraft = () => exec("const t=document.querySelector('.composer textarea'); t.value=''; t.dispatchEvent(new Event('input', {bubbles:true}))");
+const UTIL = { target: "src/util.c", kind: "text", path: "/work/rec/x/src/util.c", chars: 700, lines: 30, bytes: 700 };
+
+await check("Outgoing on the rail lists what goes with the next message — the selection, a terminal, a pasted image and an @ file — each with its estimate and a total; unchecking keeps one out, and what was off is dropped once the message goes (130)", async () => {
+  await fresh({}, false);
+  await pasteIn({ files: [{ name: "shot.png", type: "image/png", data: PNG }] });
+  await waitFor_(async () => (await exec("return document.querySelectorAll('.composer .thumb').length")) === 1);
+  await send([{ t: "editor", editor: { ...SEL, label: "src/main.c#L10-24" } }]);
+  await type("@term");
+  await send([{ t: "mentions", q: "term", items: [{ insert: "west build", label: "west build", detail: "terminal output", terminal: { name: "west build", index: 0, pid: 4101 } }] }]);
+  await type(ENTER);
+  await type("why does @src/util.c ring");
+  await waitFor_(async () => (await posts()).some((p) => p.t === "mentionInfo" && p.targets.includes("src/util.c")));
+  assert.deepEqual((await posts()).filter((p) => p.t === "mentionInfo").map((p) => p.targets), [["src/util.c"]], "asked once, for the whole mention, after the typing stopped");
+  await send([{ t: "mentionInfo", items: [UTIL] }]);
+  assert.deepEqual((await obName()).slice(0, 1).concat((await obName())[2]), [true, 0], "lit while something goes, with no badge on the icon");
+  assert.match((await obName())[1], /^Outgoing — 4 items, ≈ [\d.K]+ tokens, 1 more counted once sent$/, "its name says how many and the cost");
+  await pointerClick(OUTBOX);
+  assert.equal(await railCard(), "outbox-pop");
+  assert.equal(await exec("return document.querySelector(arguments[0]).getAttribute('aria-expanded')", [OUTBOX]), "true");
+  assert.deepEqual(await obKinds(), ["Selection", "Terminal", "Image", "@ file", "Your words"]);
+  const sel = core.textTokens(core.ideBlock(SEL));
+  const words = core.textTokens("why does @src/util.c ring");
+  const util = core.charTokens(700);
+  assert.deepEqual(await text(".outbox-pop .ob-cost"), [`≈ ${core.tokensText(sel)}`, "once sent", "≈ 1", `≈ ${core.tokensText(util)}`, `≈ ${core.tokensText(words)}`]);
+  assert.equal((await text(".outbox-pop .ob-total"))[0], `≈ ${core.tokensText(sel + 1 + util + words)} tokens + 1 once sent`);
+  assert.match((await text(".outbox-pop .ob-row.goes .ob-detail"))[1], /last 100 lines, read when it goes/);
+  await shot("outbox-open");
+  await pointerClick(".outbox-pop .ob-row", "Image");
+  await pointerClick(".outbox-pop .ob-row", "Terminal");
+  assert.equal(await railCard(), "outbox-pop", "a click in it leaves it open");
+  assert.equal(await exec("return document.querySelector('.composer .thumb').classList.contains('off')"), true, "the thumbnail shows it is off");
+  assert.equal(await exec("return document.querySelector('.composer .ctx-chip').classList.contains('off')"), true, "so does the terminal's chip");
+  assert.equal(await chipText(), "Terminalwest build×", "its words unchanged");
+  await pointerClick(".outbox-pop .ob-row", "@ file");
+  assert.equal(await value(), "why does ring", "off, the @ file leaves the draft");
+  await pointerClick(".outbox-pop .ob-row", "@ file");
+  assert.equal(await value(), "why does ring @src/util.c", "on again, it is back");
+  await pointerClick(".outbox-pop .ob-row", "@ file");
+  assert.equal(await value(), "why does ring");
+  assert.deepEqual(await obStatus(), [["Selection", "goes"], ["Terminal", "off"], ["Image", "off"], ["@ file", "off"], ["Your words", "words"]]);
+  assert.match((await obName())[1], /^Outgoing — 1 item, /);
+  assert.equal((await text(".outbox-pop .ob-total"))[0], `≈ ${core.tokensText(sel + core.textTokens("why does ring"))} tokens`);
+  await shot("outbox-off");
+  await clearPosts();
+  await exec("document.querySelector('.composer textarea').focus()");
+  await type(ENTER);
+  const [m] = await sends();
+  assert.deepEqual([m.text, m.images, m.terminals, m.editor], ["why does ring", undefined, undefined, SEL], "only what was on went");
+  assert.equal(await exec("return document.querySelectorAll('.composer .thumb, .composer .ctx-chip:not(.sent)').length"), 0, "what was off is dropped");
+  assert.deepEqual(await obStatus(), [["Selection", "sent"]], "the selection went: it shows as sent, and the dropped @ file is gone");
+  assert.deepEqual((await obName()).slice(0, 2), [false, "Outgoing — nothing goes yet"]);
+  await exec("document.querySelector('.composer textarea').focus()");
+  await keys(ESC);
+  assert.equal(await railCard(), null);
+  await send([{ t: "editor", editor: null }]);
+});
+
+await check("Outgoing follows the draft: a command leaves the selection and terminals waiting, the panel's own commands and a side question send nothing, and with only an image that is off Send is disabled (130)", async () => {
+  await fresh({ context: { totalTokens: 85_000, maxTokens: 1_000_000, percentage: 8.5, categories: [] }, cache: { msgId: "m1", at: Date.now() - 60_000, ttl: 3_600_000 } }, false);
+  await pasteIn({ files: [{ name: "shot.png", type: "image/png", data: PNG }] });
+  await waitFor_(async () => (await exec("return document.querySelectorAll('.composer .thumb').length")) === 1);
+  await send([{ t: "editor", editor: { ...SEL, label: "src/main.c#L10-24" } }]);
+  await pointerClick(OUTBOX);
+  assert.match((await text(".outbox-pop .ob-conv"))[0], /^85K of 1M tokens of context, by Claude Code's own count\. Prompt cache warm, about \d+ min left\.$/);
+  await type("/compact");
+  assert.deepEqual(await obStatus(), [["Selection", "waits"], ["Image", "goes"], ["Your words", "words"]]);
+  assert.match((await text(".outbox-pop .ob-note"))[0], /A command goes alone/);
+  await clearDraft();
+  await type("/copy");
+  assert.deepEqual(await obStatus(), [["Selection", "waits"], ["Image", "waits"]]);
+  assert.match((await text(".outbox-pop .ob-note"))[0], /answers this command itself/);
+  await clearDraft();
+  await settle();
+  assert.equal(await sendDisabled(), false, "an image alone sends");
+  await pointerClick(".outbox-pop .ob-row", "Image");
+  assert.equal(await sendDisabled(), true, "off, it does not");
+  await clearPosts();
+  await exec("document.querySelector('.composer textarea').focus()");
+  await type(ENTER);
+  assert.deepEqual(await sends(), [], "Enter sends nothing either");
+  await pointerClick(".outbox-pop .ob-row", "Image");
+  assert.equal(await sendDisabled(), false);
+  await exec("document.querySelector('.composer textarea').focus()");
+  await type(ENTER);
+  const [m] = await sends();
+  assert.deepEqual([m.text, m.images?.length, m.editor?.path], ["", 1, SEL.path]);
+  await send([{ t: "editor", editor: null }]);
+});
+
+const CARRIED = {
+  totalTokens: 32618,
+  maxTokens: 1000000,
+  percentage: 3,
+  categories: [
+    { name: "System prompt", tokens: 2551, kind: "used" },
+    { name: "System tools", tokens: 1522, kind: "used" },
+    { name: "MCP tools", tokens: 1614, kind: "used" },
+    { name: "MCP server instructions", tokens: 2564, kind: "used" },
+    { name: "MCP tools (deferred)", tokens: 141788, kind: "deferred" },
+    { name: "Custom agents", tokens: 225, kind: "used" },
+    { name: "Memory files", tokens: 15633, kind: "used" },
+    { name: "Skills", tokens: 8375, kind: "used" },
+    { name: "Messages", tokens: 134, kind: "used" },
+    { name: "Free space", tokens: 934382, kind: "free" },
+  ],
+  memoryFiles: [
+    { name: "CLAUDE.md", path: "/work/x/CLAUDE.md", type: "Project", tokens: 907 },
+    { name: "CLAUDE.md", path: "/home/u/.claude/CLAUDE.md", type: "User", tokens: 3650 },
+  ],
+  skills: [{ name: "atlas-build", path: "/home/u/.claude/skills/atlas-build/SKILL.md", type: "userSettings", tokens: 116 }],
+  agents: [{ name: "reviewer", path: "/home/u/.claude/agents/reviewer.md", type: "plugin", tokens: 94 }],
+  mcpServers: [
+    { key: "claude_ai_Notes", name: "claude.ai Notes", tokens: 1517, instructions: 589, loaded: 1, tools: 2, deferred: 700 },
+    { key: "embarch-api", name: "embarch-api", tokens: 105, instructions: 105, loaded: 0, tools: 1, deferred: 650 },
+  ],
+  apiUsage: { input: 12, cacheRead: 30000, cacheWrite: 2000, output: 300 },
+  source: "chat",
+};
+const CARRIED_MCP = [
+  { name: "claude.ai Notes", status: "connected", tools: 2 },
+  { name: "embarch-api", status: "connected", tools: 1 },
+  { name: "spare", status: "disabled" },
+];
+
+await check("Outgoing lists what every message carries — the system prompt, tools, MCP servers, agents, memory files, skills and the conversation, by Claude Code's own count — under the message, with the grand total, what is not loaded, and the last call's measured usage; a file opens, an MCP server switches for the chat (130)", async () => {
+  await fresh({ context: CARRIED, mcp: CARRIED_MCP }, false);
+  await send([{ t: "editor", editor: null }]);
+  await type("hello there");
+  await clearPosts();
+  await pointerClick(OUTBOX);
+  assert.ok((await posts()).some((p) => p.t === "refreshContext"), "opening it asks Claude Code again");
+  const words = core.textTokens("hello there");
+  assert.equal((await text(".outbox-pop .ob-total"))[0], `≈ ${core.tokensText(32618 + words)} tokens`);
+  assert.equal((await text(".outbox-pop .ob-split"))[0], `This message adds ≈ ${words} to the 33K every message carries.`);
+  assert.match(await exec("return document.querySelector(arguments[0]).getAttribute('aria-label')", [OUTBOX]), /; ≈ 33K in all with what every message carries$/);
+  const cats = ".outbox-pop .ob-cat > summary, .outbox-pop .ob-cat.plain";
+  assert.deepEqual(await exec("return [...document.querySelectorAll(arguments[0])].map((r) => [r.querySelector('.ob-label').textContent, r.querySelector('.ob-detail').textContent, r.querySelector('.ob-cost').textContent])", [cats]), [
+    ["System prompt", "", "2.6K"],
+    ["System tools", "", "1.5K"],
+    ["MCP servers", "3 servers", "4.2K"],
+    ["Custom agents", "1 agent", "225"],
+    ["Memory files", "2 files", "16K"],
+    ["Skills", "1 skill", "8.4K"],
+    ["The conversation so far", "", "134"],
+  ]);
+  assert.equal((await text(".outbox-pop .ob-carried-head .ob-cost"))[0], "33K");
+  assert.equal((await text(".outbox-pop .ob-deferred"))[0], "Not sent until Claude loads them: MCP tools 142K.");
+  assert.equal((await text(".outbox-pop .ob-measured"))[0], "Claude's last call read 32K tokens: 30K from the cache, 2K written to it, 12 new; it wrote 300.");
+  assert.equal((await text(".outbox-pop .ob-conv"))[0], "33K of 1M tokens of context, by Claude Code's own count.");
+  await exec("[...document.querySelectorAll('.outbox-pop .ob-cat')].find((d) => d.querySelector('.ob-label').textContent === 'Memory files').open = true");
+  await settle();
+  assert.deepEqual(await exec("return [...document.querySelectorAll('.outbox-pop .ob-cat[open] .ob-item')].map((r) => [r.querySelector('.ob-label').textContent, r.querySelector('.ob-detail').textContent, r.querySelector('.ob-cost').textContent])"), [
+    ["CLAUDE.md", "User · ~/.claude/CLAUDE.md", "3.7K"],
+    ["CLAUDE.md", "Project · /work/x/CLAUDE.md", "907"],
+  ], "largest first");
+  await clearPosts();
+  await click(".outbox-pop .ob-cat[open] .ob-item");
+  assert.deepEqual((await posts()).filter((p) => p.t === "openFile"), [{ t: "openFile", path: "/home/u/.claude/CLAUDE.md" }]);
+  await exec("[...document.querySelectorAll('.outbox-pop .ob-cat')].find((d) => d.querySelector('.ob-label').textContent === 'MCP servers').open = true");
+  await settle();
+  assert.deepEqual(await exec("return [...document.querySelectorAll('.outbox-pop .ob-item.mcp')].map((r) => [r.querySelector('.ob-label').textContent, r.querySelector('input').checked, r.querySelector('input').disabled, r.querySelector('.ob-detail').textContent, r.querySelector('.ob-cost').textContent])"), [
+    ["claude.ai Notes", true, false, "1 of 2 tools loaded · instructions 589 · 700 more if loaded", "1.5K"],
+    ["embarch-api", true, false, "0 of 1 tools loaded · instructions 105 · 650 more if loaded", "105"],
+    ["spare", false, false, "off", "0"],
+  ]);
+  await shot("outbox-carried");
+  await clearPosts();
+  await pointerClick(".outbox-pop .ob-item.mcp", "claude.ai Notes");
+  assert.deepEqual((await posts()).filter((p) => p.t === "mcp"), [{ t: "mcp", name: "claude.ai Notes", action: "disable" }], "the settings menu's own switch");
+  assert.equal(await railCard(), "outbox-pop");
+  await exec("document.querySelector('.composer textarea').focus()");
+  await keys(ESC);
+});
+
+await check("before a chat's claude starts, Outgoing shows the probe's count with a note, no measured line, and its MCP switches wait for Claude to run (108, 130)", async () => {
+  await fresh({ context: { ...CARRIED, source: "probe", apiUsage: null }, mcp: CARRIED_MCP, process: "none" }, false);
+  await send([{ t: "editor", editor: null }]);
+  await pointerClick(OUTBOX);
+  assert.match((await text(".outbox-pop .ob-carried .pop-note"))[0], /^Counted before this chat's claude started/);
+  assert.equal((await text(".outbox-pop .ob-measured")).length, 0);
+  await exec("[...document.querySelectorAll('.outbox-pop .ob-cat')].find((d) => d.querySelector('.ob-label').textContent === 'MCP servers').open = true");
+  await settle();
+  assert.deepEqual(await exec("return [...document.querySelectorAll('.outbox-pop .ob-item.mcp input')].map((i) => i.disabled)"), [true, true, true]);
+  await exec("document.querySelector('.composer textarea').focus()");
+  await keys(ESC);
+  await send([snapshot({ sessionId: "22222222-0000-4000-8000-0000000000fe" })]);
+  await pointerClick(OUTBOX);
+  assert.match((await text(".outbox-pop .ob-carried .pop-note"))[0], /Claude Code reports their size once it has started in this folder/);
+  assert.equal((await text(".outbox-pop .ob-split"))[0], "This message adds ≈ 0; the rest it carries shows once Claude Code reports it.");
+  await exec("document.querySelector('.composer textarea').focus()");
+  await keys(ESC);
+});
+
+await check("Outgoing by the keys: Enter on its entry opens it with the first switch focused, Space toggles it, Esc gives the focus back to the entry (94, 130)", async () => {
+  await fresh({}, false);
+  await send([{ t: "editor", editor: null }]);
+  await pasteIn({ files: [{ name: "shot.png", type: "image/png", data: PNG }] });
+  await waitFor_(async () => (await exec("return document.querySelectorAll('.composer .thumb').length")) === 1);
+  await exec("document.querySelector(arguments[0]).focus()", [OUTBOX]);
+  await keys(ENTER);
+  assert.equal(await railCard(), "outbox-pop");
+  assert.equal(await exec("return document.activeElement === document.querySelector('.outbox-pop .ob-row input')"), true);
+  await keys(" ");
+  assert.equal(await exec("return document.querySelector('.composer .thumb').classList.contains('off')"), true);
+  await keys(ESC);
+  assert.equal(await railCard(), null);
+  assert.match(await focused(), /^BUTTON\.rail-entry\.outbox/);
 });
 
 // ------------------------------------------------------------ the list

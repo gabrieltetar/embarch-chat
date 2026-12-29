@@ -16,6 +16,7 @@ import { HANDOFF_DONE, HANDOFF_STAY, HandoffPort } from "../handoff";
 import { anyMovable, soonMovable } from "./tasks";
 import { Attachment, ContextItem, Outgoing, outgoing, stripInvisible } from "./message";
 import type { AppliedSettings, ContextUsage, ModelInfo, PermissionDecision, WireMessage } from "./types";
+import { contextUsageOf } from "./contextUsage";
 import { DIALOG_CANCELLED, answerable, unansweredNote } from "./dialogs";
 import { Destination, PlanComment, alwaysPermissions, planFeedback } from "./cards";
 import { isRefreshLockError } from "../loginGate";
@@ -155,6 +156,7 @@ export interface StartupInfo {
   models: ModelInfo[];
   /** `mcp_status`'s `mcpServers`, as the CLI sent them. */
   mcp: unknown[];
+  context?: ContextUsage;
   /** Remote Control starts with a chat's process (`bridgesAtStartup`, 100). */
   remote: boolean;
   /** ...because Claude Code's default, not the owner's setting, turned it on: its notice. */
@@ -1377,16 +1379,8 @@ export class Chat extends EventEmitter implements HandoffPort {
   async refreshContext(): Promise<void> {
     if (!this.running) return;
     try {
-      const r = (await this.proc!.request("get_context_usage", {}, 10000)) as unknown as ContextUsage;
-      this.dispatch({
-        type: "_context",
-        usage: {
-          totalTokens: r.totalTokens,
-          maxTokens: r.maxTokens,
-          percentage: r.percentage,
-          categories: (r.categories ?? []).map((c) => ({ name: c.name, tokens: c.tokens, kind: c.kind })),
-        },
-      });
+      const r = await this.proc!.request("get_context_usage", {}, 10000);
+      this.dispatch({ type: "_context", usage: contextUsageOf(r, "chat") });
     } catch (e) {
       this.log(`context: ${(e as Error).message}`);
     }
@@ -1424,6 +1418,7 @@ export class Chat extends EventEmitter implements HandoffPort {
       this.dispatch({ type: "_note", text: `MCP server ${name} not ${done}: ${(e as Error).message}`, tone: "error" });
     }
     await this.mcpStatus();
+    await this.refreshContext();
   }
 
   /**
@@ -1495,6 +1490,7 @@ export class Chat extends EventEmitter implements HandoffPort {
     if (this.ownInit || this.disposed) return;
     if (info.models.length) this.dispatch({ type: "_models", models: info.models });
     if (info.mcp.length) this.dispatch({ type: "_mcp", servers: info.mcp });
+    if (info.context) this.dispatch({ type: "_context", usage: info.context });
     if (info.remoteByDefault !== !!this.state.remoteByDefault) this.dispatch({ type: "_remoteDefault", on: info.remoteByDefault });
     this.remoteSetting = info.remote;
     this.showRemoteStartup();

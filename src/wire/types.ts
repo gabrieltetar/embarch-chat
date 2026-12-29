@@ -88,12 +88,41 @@ export type PermissionMode = "default" | "acceptEdits" | "plan" | "auto" | "bypa
 
 export const PERMISSION_MODES: PermissionMode[] = ["auto", "default", "acceptEdits", "plan"];
 
-/** `get_context_usage`'s answer, trimmed to what the meter shows. */
+export interface ContextFile {
+  name: string;
+  path: string;
+  type?: string;
+  tokens: number;
+}
+
+export interface ContextMcpServer {
+  key: string;
+  name: string;
+  tokens: number;
+  instructions: number;
+  loaded: number;
+  tools: number;
+  deferred: number;
+}
+
+export interface ContextApiUsage {
+  input: number;
+  cacheRead: number;
+  cacheWrite: number;
+  output: number;
+}
+
 export interface ContextUsage {
   totalTokens: number;
   maxTokens: number;
   percentage: number;
   categories: Array<{ name: string; tokens: number; kind?: string }>;
+  memoryFiles?: ContextFile[];
+  skills?: ContextFile[];
+  agents?: ContextFile[];
+  mcpServers?: ContextMcpServer[];
+  apiUsage?: ContextApiUsage | null;
+  source?: "chat" | "probe";
 }
 
 /** A model of initialize's `models` answer, trimmed to what the model pill reads. */

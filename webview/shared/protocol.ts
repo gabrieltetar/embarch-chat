@@ -12,6 +12,7 @@ import type { ThreadGroup } from "../../src/desk/threads";
 import type { Card, Chip, PastPrompt } from "../../src/assistant/edits";
 import type { LibraryEntry } from "../../src/library/entries";
 import type { Attachment } from "../../src/wire/message";
+import type { MentionInfo } from "../../src/wire/outbox";
 import type { EditorItem } from "../../src/editorContext";
 import type { MemoryOut } from "../../src/promptu/cli";
 import type { PromptuResult, PromptuView } from "../../src/promptu/runs";
@@ -73,6 +74,7 @@ export type HostToChat =
   | { t: "login"; sid: string; login: LoginView | null }
   | { t: "empty"; warning: string | null }
   | { t: "mentions"; q: string; items: MentionItem[] }
+  | { t: "mentionInfo"; items: MentionInfo[] }
   | { t: "states"; states: Array<{ id: string; name: string; type: string }>; error?: string }
   /** The owner's own prompts of the last 30 days, for the instant prefix match (26); never stored by the page. */
   | { t: "prompts"; items: PastPrompt[] }
@@ -181,6 +183,7 @@ export type ChatToHost =
   | { t: "openLink"; url: string }
   | { t: "atlas"; doc?: string; page?: number; board?: string; ref?: string }
   | { t: "mention"; q: string }
+  | { t: "mentionInfo"; targets: string[] }
   | { t: "jump" }
   | { t: "openInEditor" }
   | { t: "states" }

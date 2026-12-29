@@ -67,6 +67,9 @@ import { MemoryPanel, PromptuCard, RailEntry, UsageCard, weekMarked, usageSummar
 import type { Usage } from "../../src/usage";
 import type { MemoryPass } from "../../src/memoryPass";
 import { usageLevel } from "../../src/usage";
+import type { Mention, MentionInfo, OutboxInput, OutboxRow } from "../../src/wire/outbox";
+import { BTW_RE, dropMention, editorKey, editorRowKey, imageRowKey, imageSizeOfBase64, mentionsIn, outbox, restoreMention, terminalKey, terminalRowKey } from "../../src/wire/outbox";
+import { OutboxPanel, carriedTotal, outboxSummary } from "./outbox";
 
 const post = (m: unknown) => vscodeApi.postMessage(m);
 
@@ -128,12 +131,13 @@ export type EditorChip = EditorItem & { label: string };
 
 /** Which file or selection a chat sent last: the same one does not go again until it changes (Claude Code's rule). */
 const editorSent: Record<string, string> = {};
-const editorKey = (e: EditorItem) => (e.kind === "file" ? `f:${e.path}` : `s:${e.path}:${e.startLine}-${e.endLine}:${e.text.length}:${e.text.slice(0, 64)}:${e.text.slice(-64)}`);
+const MENTION_ASK_MS = 250;
+const OFF_TIP = "Off: it does not go with this message, and is dropped when the message goes. Outgoing, on the rail, turns it back on.";
 
 type Pop = { kind: "at" | "slash"; start: number; q: string; items: MentionItem[]; on: number };
 /** What a rail entry opens beside the rail. */
-type RailKind = "promptu" | "memory" | "usage" | "limits" | "settings";
-type Image = Attachment & { id: number };
+type RailKind = "promptu" | "memory" | "usage" | "limits" | "settings" | "outbox";
+type Image = Attachment & { id: number; width?: number; height?: number };
 
 /** A pasted image file as base64. */
 const readImage = (f: File) =>
@@ -176,9 +180,6 @@ function tellHost(sid: string, text: string): void {
 }
 
 const words = (s: string) => s.trim().split(/\s+/).filter(Boolean).length;
-
-/** One terminal of the window's, though two share a name (58). */
-const termKey = (t: TerminalRef) => (t.pid !== undefined ? `p${t.pid}` : `i${t.index}`);
 
 /**
  * What a terminal chip tells before it goes (58, review r4 L2): VS Code lets
@@ -265,6 +266,7 @@ export function Composer(p: Props) {
   const usageBtn = useRef<HTMLButtonElement>(null);
   const settingsBtn = useRef<HTMLButtonElement>(null);
   const limitsBtn = useRef<HTMLButtonElement>(null);
+  const outboxBtn = useRef<HTMLButtonElement>(null);
   const [memory, setMemory] = useState<{ loading: boolean; data?: MemoryOut; error?: string }>({ loading: false });
   const [forced, setForced] = useState<string | null>(forcedPattern[sid] ?? null);
   /** The pass was asked for and the host has not shown its dialog yet. */
@@ -288,6 +290,16 @@ export function Composer(p: Props) {
   // For a send the cards' answer makes, from a listener set up once.
   const imagesNow = useRef(images);
   imagesNow.current = images;
+  const [off, setOff] = useState<string[]>([]);
+  const offNow = useRef(off);
+  offNow.current = off;
+  const [dropped, setDropped] = useState<Mention[]>([]);
+  const droppedNow = useRef(dropped);
+  droppedNow.current = dropped;
+  const [mentionFacts, setMentionFacts] = useState<Record<string, MentionInfo>>({});
+  const mentionFactsNow = useRef(mentionFacts);
+  mentionFactsNow.current = mentionFacts;
+  const askedMentions = useRef(new Set<string>());
   /** One line about the last paste or send: what was stripped, a clipboard that held no usable image. */
   const [notice, setNotice] = useState<string | null>(null);
   /** The draft holds Promptu's rewrite of the owner's prompt, so the card offers the original back (EMB-197): the prompt it landed, to tell when it was sent or cleared. */
@@ -508,6 +520,14 @@ export function Composer(p: Props) {
         setMemory({ loading: false, data: m.data, error: m.error });
         return;
       }
+      if (m.t === "mentionInfo") {
+        setMentionFacts((cur) => {
+          const next = { ...cur };
+          for (const i of m.items) next[i.target] = i;
+          return next;
+        });
+        return;
+      }
       if (m.t === "insert") {
         // The editor chip already carries these lines (60): it wins, and they go once.
         const chip = props.current.editor;
@@ -653,7 +673,7 @@ export function Composer(p: Props) {
     if (it.terminal) {
       // Not text: a chip, its output read when the message goes (58).
       const term = it.terminal;
-      setTerminals((cur) => (cur.some((x) => termKey(x) === termKey(term)) ? cur : [...cur, term]));
+      setTerminals((cur) => (cur.some((x) => terminalKey(x) === terminalKey(term)) ? cur : [...cur, term]));
       const next = text.slice(0, pop.start) + text.slice(caret);
       setText(next);
       typed(next);
@@ -675,7 +695,7 @@ export function Composer(p: Props) {
 
   const live = useMemo(() => cards.list.filter((c) => !used.includes(c.id) && applyEdit(text, c.edit) !== null), [cards, used, text]);
 
-  const edit = (after: string, undo: Omit<Undo, "before" | "after"> = {}) => {
+  const edit = (after: string, undo: Omit<Undo, "before" | "after"> = {}, focus = true) => {
     const s = a.current;
     clearTimeout(s.ghostTimer);
     clearTimeout(s.cardsTimer);
@@ -685,7 +705,7 @@ export function Composer(p: Props) {
     typed(after);
     setGhost(null);
     setPreview(null);
-    focusAt(after.length);
+    if (focus) focusAt(after.length);
   };
 
   const applyCard = (c: Card) => {
@@ -734,6 +754,25 @@ export function Composer(p: Props) {
 
   // ------------------------------------------------------------ sending
 
+  const outboxInput = (t: string): OutboxInput => {
+    const ed = props.current.editor;
+    const key = ed ? editorKey(ed) : null;
+    return {
+      text: t,
+      aside: asideNow.current,
+      ours: props.current.settings.ours,
+      images: imagesNow.current,
+      terminals: terminalsNow.current,
+      editor: ed,
+      editorOff: key !== null && key === dismissedNow.current,
+      editorSent: key !== null && editorSent[sid] === key,
+      mentions: mentionFactsNow.current,
+      dropped: droppedNow.current,
+      off: offNow.current,
+      pastes: a.current.pastes,
+    };
+  };
+
   const doSend = (t: string) => {
     const s = a.current;
     clearTimeout(s.ghostTimer);
@@ -743,29 +782,29 @@ export function Composer(p: Props) {
     s.hold = null;
     setHolding(false);
     const opts: SendOpts = {};
-    if (imagesNow.current.length) opts.images = imagesNow.current.map(({ mediaType, data }) => ({ mediaType, data }));
+    const going = new Set(outbox(outboxInput(t)).rows.filter((r) => r.status === "goes").map((r) => r.key));
+    const pictures = imagesNow.current.filter((im) => going.has(imageRowKey(im)));
+    if (pictures.length) opts.images = pictures.map(({ mediaType, data }) => ({ mediaType, data }));
     const marked = pastesIn(t, s.pastes);
     if (marked.length) opts.pastes = marked;
     // A slash command goes as it is: the CLI reads it from the text. Its
     // terminal chips wait for the next message.
     const slash = t.startsWith("/");
-    if (terminalsNow.current.length && !slash) {
-      opts.terminals = terminalsNow.current;
-      setTerminals([]);
-    }
+    const terms = terminalsNow.current.filter((x) => going.has(terminalRowKey(x)));
+    if (terms.length) opts.terminals = terms;
+    if (!slash) setTerminals([]);
     const ed = props.current.editor;
-    if (ed && !slash) {
-      const key = editorKey(ed);
-      if (key !== dismissedNow.current && editorSent[sid] !== key) {
-        const { label: _label, ...item } = ed;
-        opts.editor = item;
-        editorSent[sid] = key;
-      }
+    if (ed && going.has(editorRowKey(ed))) {
+      const { label: _label, ...item } = ed;
+      opts.editor = item;
+      editorSent[sid] = editorKey(ed);
     }
     props.current.onSend(t, opts);
     s.undo = [];
     s.pastes = [];
     setImages([]);
+    setOff((cur) => (slash ? cur.filter((k) => k.startsWith("t:")) : []));
+    setDropped([]);
     setNotice(null);
     setRewrite(null);
     clearText();
@@ -836,7 +875,7 @@ export function Composer(p: Props) {
     // The DOM, not the last render: keys typed and Enter in one frame would
     // otherwise send the text from before them.
     const t = (ta.current?.value ?? text).trim();
-    if (!t && (aside || (!images.length && !terminals.length))) return;
+    if (!outbox(outboxInput(t)).sendable) return;
     // What shows nothing comes out first, and the owner looks again (Claude Code's rule).
     const clean = stripInvisible(t);
     if (clean.removed) {
@@ -845,7 +884,7 @@ export function Composer(p: Props) {
       focusAt(clean.text.length);
       return;
     }
-    const btw = /^\/btw(?:\s+([\s\S]*))?$/i.exec(t);
+    const btw = BTW_RE.exec(t);
     if (btw) return askAside((btw[1] ?? "").trim());
     if (aside) return askAside(t);
     // Answered by the page, as /btw is: nothing goes, and what goes with a
@@ -876,7 +915,7 @@ export function Composer(p: Props) {
 
   const addImages = async (files: File[]) => {
     const read = await Promise.all(files.map((f) => readImage(f).catch(() => null)));
-    const ok = read.filter((x): x is Attachment => x !== null).map((x) => ({ ...x, id: ++imageIds }));
+    const ok = read.filter((x): x is Attachment => x !== null).map((x) => ({ ...x, id: ++imageIds, ...(imageSizeOfBase64(x.data) ?? {}) }));
     if (ok.length) setImages((cur) => [...cur, ...ok]);
   };
 
@@ -1016,6 +1055,41 @@ export function Composer(p: Props) {
   const edChip = p.editor && edKey !== dismissed ? p.editor : null;
   const edSent = edKey !== null && editorSent[sid] === edKey;
   const after = preview ? applyEdit(text, preview.edit) : null;
+  const ob = outbox(outboxInput(text));
+  const carried = p.settings.state.context ? carriedTotal(p.settings.state.context) : null;
+
+  const askMentions = (targets: string[]) => {
+    if (!targets.length) return;
+    for (const t of targets) askedMentions.current.add(t);
+    post({ t: "mentionInfo", targets });
+  };
+  useEffect(() => {
+    const fresh = mentionsIn(text)
+      .map((m) => m.target)
+      .filter((t) => !askedMentions.current.has(t));
+    if (!fresh.length) return;
+    const timer = window.setTimeout(() => askMentions(fresh), MENTION_ASK_MS);
+    return () => clearTimeout(timer);
+  }, [text]);
+
+  const toggleOutbox = (row: OutboxRow) => {
+    if (row.kind === "mention" && row.mention) {
+      const m = row.mention;
+      if (row.on) {
+        setDropped((cur) => [...cur.filter((x) => x.target !== m.target), m]);
+        edit(dropMention(textRef.current, m.raw), {}, false);
+      } else {
+        setDropped((cur) => cur.filter((x) => x.target !== m.target));
+        edit(restoreMention(textRef.current, m.raw), {}, false);
+      }
+      return;
+    }
+    if (row.kind === "selection" || row.kind === "file") {
+      setDismissed(row.on ? edKey : null);
+      return;
+    }
+    setOff((cur) => (cur.includes(row.key) ? cur.filter((k) => k !== row.key) : [...cur, row.key]));
+  };
 
   const bulbGroups: Array<MenuGroup<Card>> = CATEGORIES.map((c) => ({
     id: c.id,
@@ -1137,6 +1211,8 @@ export function Composer(p: Props) {
     setPopByKey(byKey);
     setRailPop(kind);
     if (kind === "memory") loadMemory();
+    if (kind === "outbox") post({ t: "refreshContext" });
+    if (kind === "outbox") askMentions([...new Set([...mentionsIn(textRef.current).map((m) => m.target), ...droppedNow.current.map((m) => m.target)])]);
   };
   /** An entry that opens nothing beside the rail (the 💬) still closes what is open there, as another entry's click does. */
   const closeRail = () => {
@@ -1145,7 +1221,7 @@ export function Composer(p: Props) {
   };
   /** Esc in a pop: closed, the focus back on the entry that opened it when the keys did, else in the draft. */
   const closePop = () => {
-    const back = popByKey ? (railPop === "memory" ? memBtn.current : railPop === "usage" ? usageBtn.current : railPop === "settings" ? settingsBtn.current : railPop === "limits" ? limitsBtn.current : promptuBtn.current) : ta.current;
+    const back = popByKey ? (railPop === "memory" ? memBtn.current : railPop === "usage" ? usageBtn.current : railPop === "settings" ? settingsBtn.current : railPop === "limits" ? limitsBtn.current : railPop === "outbox" ? outboxBtn.current : promptuBtn.current) : ta.current;
     setRailPop(null);
     setPopByKey(false);
     back?.focus();
@@ -1189,7 +1265,7 @@ export function Composer(p: Props) {
       {pop && pop.items.length > 0 && (
         <div class="popup">
           {pop.items.map((it, i) => (
-            <div key={it.terminal ? `t:${termKey(it.terminal)}` : it.insert} class={i === pop.on ? "on" : ""} onMouseDown={(e) => (e.preventDefault(), choose(it))}>
+            <div key={it.terminal ? `t:${terminalKey(it.terminal)}` : it.insert} class={i === pop.on ? "on" : ""} onMouseDown={(e) => (e.preventDefault(), choose(it))}>
               {it.label}
               {it.detail && <span class="detail">{it.detail}</span>}
             </div>
@@ -1210,10 +1286,10 @@ export function Composer(p: Props) {
       {(images.length > 0 || edChip || terminals.length > 0) && (
         <div class="attachments">
           {terminals.map((term) => (
-            <span key={`t:${termKey(term)}`} class="ctx-chip" title={terminalTip(term)}>
+            <span key={`t:${terminalKey(term)}`} class={`ctx-chip ${off.includes(terminalRowKey(term)) ? "off" : ""}`} title={off.includes(terminalRowKey(term)) ? `${OFF_TIP}\n\n${terminalTip(term)}` : terminalTip(term)}>
               <span class="ctx-kind">Terminal</span>
               <span class="ctx-label">{term.name}</span>
-              <button class="icon remove" title="Don't send it" onClick={() => setTerminals((cur) => cur.filter((x) => termKey(x) !== termKey(term)))}>
+              <button class="icon remove" title="Don't send it" onClick={() => setTerminals((cur) => cur.filter((x) => terminalKey(x) !== terminalKey(term)))}>
                 ×
               </button>
             </span>
@@ -1231,7 +1307,7 @@ export function Composer(p: Props) {
             </span>
           )}
           {images.map((im) => (
-            <span key={im.id} class="thumb" title={`${im.mediaType} — goes with the message`}>
+            <span key={im.id} class={`thumb ${off.includes(imageRowKey(im)) ? "off" : ""}`} title={off.includes(imageRowKey(im)) ? `${im.mediaType} — ${OFF_TIP}` : `${im.mediaType} — goes with the message`}>
               <img src={`data:${im.mediaType};base64,${im.data}`} alt="pasted image" />
               <button class="icon remove" title="Remove" onClick={() => setImages((cur) => cur.filter((x) => x.id !== im.id))}>
                 ×
@@ -1305,7 +1381,7 @@ export function Composer(p: Props) {
           )}
           <button
             class="primary icon-btn"
-            disabled={!text.trim() && (aside || (!images.length && !terminals.length))}
+            disabled={!ob.sendable}
             onClick={send}
             aria-label={aside ? "Ask" : busy ? "Queue" : "Send"}
             title={aside ? "Ask aside (Enter): not added to the conversation" : p.waiting ? "Queued: Claude takes it after your answer to the card above" : busy ? "Queued: it waits above the input until Claude reads it, at its next step" : "Send (Enter)"}
@@ -1384,6 +1460,17 @@ export function Composer(p: Props) {
                 onClick={() => (closeRail(), toggleAside())}
               />
               <RailEntry
+                icon="outbox"
+                label="Outgoing"
+                cls="outbox"
+                lit={ob.going > 0}
+                title={`Outgoing: what goes with the next message — ${outboxSummary(ob, carried)}`}
+                ariaLabel={`Outgoing — ${outboxSummary(ob, carried)}`}
+                expanded={railPop === "outbox"}
+                btnRef={outboxBtn}
+                onClick={(byKey) => toggleRail("outbox", byKey)}
+              />
+              <RailEntry
                 icon="limits"
                 label="Limits"
                 cls={limits.cls}
@@ -1421,6 +1508,7 @@ export function Composer(p: Props) {
             )}
             {railPop === "memory" && <MemoryPanel mem={memory} pass={p.memoryPass} onRefresh={loadMemory} focusIn={popByKey} onClose={closePop} />}
             {railPop === "usage" && <UsageCard usage={p.usage} focusIn={popByKey} onClose={closePop} />}
+            {railPop === "outbox" && <OutboxPanel outbox={ob} state={p.settings.state} ours={p.settings.ours} promptu={lit} busy={busy} focusIn={popByKey} onClose={closePop} onToggle={toggleOutbox} />}
             {railPop === "limits" && <LimitsPanel state={p.settings.state} ours={p.settings.ours} focusIn={popByKey} onClose={closePop} />}
             {railPop === "settings" && <SettingsPanel state={p.settings.state} ours={p.settings.ours} login={p.settings.login} focusIn={popByKey} onClose={closePop} lift={lift} />}
           </>,

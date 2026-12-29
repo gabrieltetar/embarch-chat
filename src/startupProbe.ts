@@ -1,8 +1,7 @@
 // A chat's settings before its first message (EMB-164): the login's models
 // and the effort levels each takes, the folder's MCP servers, and whether
 // Remote Control starts with a chat (100) — what a chat's own process says
-// only once it runs, and it starts on the first message. One short `claude`
-// per login and folder answers `initialize` and `mcp_status` and closes. It
+// only once it runs, and it starts on the first message. It
 // is sent no message: no tokens, no transcript, no bridge [measured
 // 2026-11-11]; no hook runs and the desk never sees it, as it is nobody's
 // chat. Its answer is kept for the window's life and asked again when a
@@ -12,6 +11,7 @@
 import { randomUUID } from "crypto";
 import { ClaudeProcess } from "./wire/process";
 import { StartupInfo, bridgesAtStartup, modelInfos } from "./wire/chat";
+import { contextUsageOf } from "./wire/contextUsage";
 
 /** How long an answer stands before a new chat asks again. */
 export const PROBE_FRESH_MS = 60_000;
@@ -21,6 +21,7 @@ const INIT_MS = 60_000;
 const MCP_WAIT_MS = 15_000;
 const MCP_POLL_MS = 1_000;
 const MCP_ASK_MS = 10_000;
+const CONTEXT_ASK_MS = 10_000;
 
 export interface ProbeOptions {
   claudePath: string;
@@ -113,8 +114,12 @@ export class StartupProbes {
         if (Date.now() > until || !mcp.some((x) => (x as { status?: unknown })?.status === "pending")) break;
         await new Promise((res) => setTimeout(res, MCP_POLL_MS));
       }
-      if (mcp.length) answer({ ...info, mcp });
-      o.log(`startup probe, ${where}: ${info.models.length} models, ${mcp.length} MCP servers, Remote Control at startup ${info.remote ? "on" : "off"} (${Date.now() - t0} ms)`);
+      const context = await proc
+        .request("get_context_usage", {}, CONTEXT_ASK_MS)
+        .then((r) => contextUsageOf(r, "probe"))
+        .catch((e: Error) => (o.log(`startup probe, ${where}: context usage: ${e.message}`), undefined));
+      if (mcp.length || context) answer({ ...info, mcp, ...(context ? { context } : {}) });
+      o.log(`startup probe, ${where}: ${info.models.length} models, ${mcp.length} MCP servers, ${context ? `${context.totalTokens} tokens carried` : "no context usage"}, Remote Control at startup ${info.remote ? "on" : "off"} (${Date.now() - t0} ms)`);
     } catch (e) {
       o.log(`startup probe, ${where}: ${(e as Error).message}`);
     } finally {
