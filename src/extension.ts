@@ -23,7 +23,7 @@ import { DIFF_SCHEME, DiffContent, registerProposals } from "./diff";
 import { hostHooks } from "./hostHooks";
 import { EditorContext } from "./editorContext";
 import { agentPid, jump } from "./jump";
-import { activateLauncher, serverUrl } from "./launcher/launcher";
+import { activateLauncher, ensureUiRunning, serverUrl } from "./launcher/launcher";
 import { ChatEnding, Endings, isEndingEntry } from "./ending";
 import { ReloadMemory, restoreAfterReload } from "./reload";
 import { HostCtx, assistInput, beginPromptu, headerFor } from "./views/chatHost";
@@ -79,7 +79,7 @@ function cfg() {
     // Where a chat opens (decision 92): an editor tab, unless the owner keeps the sidebar.
     inTabs: c.get<string>("chatLocation", "editor") !== "sidebar",
     // Promptu's CLI (decision 95): on PATH unless a path is set.
-    // The atlas CLI the linker reads sections with (decision 114): on PATH unless a path is set.
+    // The atlas CLI the linker reads names with (decision 114) and a link is previewed by: on PATH unless a path is set.
     atlasPath: c.get<string>("atlasPath", "embarch-atlas") || "embarch-atlas",
     promptuPath: c.get<string>("promptuPath", "promptu") || "promptu",
     logins: c.get<Record<string, LoginConfig>>("logins", { [DEFAULT_LOGIN]: {} }),
@@ -429,6 +429,7 @@ export function activate(context: vscode.ExtensionContext): void {
     atlasPath: () => cfg().atlasPath,
     deskUrl,
     uiUrl: () => serverUrl(),
+    startUi: () => ensureUiRunning(),
     warning: () => warning,
     openInEditor: (sid) => openInEditor(sid),
     jump: (sid) => void jumpTo(sid),

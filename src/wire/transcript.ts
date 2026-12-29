@@ -168,7 +168,11 @@ export function transcriptEvents(
     // as the user line it was live; the same row comes back from it (decision 89).
     // Other queued commands are the owner's own typing, which has its line.
     if (o.type === "attachment" && !o.isSidechain) {
-      const a = o.attachment as { type?: unknown; prompt?: unknown } | undefined;
+      const a = o.attachment as { type?: unknown; prompt?: unknown; hookEvent?: unknown; content?: unknown } | undefined;
+      // A Stop hook's message, live a system line of its own: the atlas's label is read from it.
+      if (a?.type === "hook_system_message" && a.hookEvent === "Stop" && typeof a.content === "string") {
+        events.push({ type: "system", subtype: "informational", content: a.content } as WireMessage);
+      }
       const prompt = typeof a?.prompt === "string" ? a.prompt.trimStart() : "";
       if (a?.type === "queued_command" && prompt.startsWith("<task-notification>")) {
         events.push({ type: "user", message: { role: "user", content: prompt }, origin: { kind: "task-notification" }, ...(typeof o.uuid === "string" ? { uuid: o.uuid } : {}), ...(typeof o.timestamp === "string" ? { timestamp: o.timestamp } : {}) } as WireMessage);

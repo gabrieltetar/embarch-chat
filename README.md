@@ -107,6 +107,15 @@ code cites.
 - **Atlas citations become links** in a repo with an `embarch/atlas`:
   `<doc_id> p<N>` opens that page's text, `<board>:<ref>` the line naming it
   in the board's nets or parts.
+  With embarch-atlas 1.0 a link is an address or page that a reply of the
+  atlas in this chat printed, and nothing else: a click previews the fact
+  under it, the preview's button opens it in embarch-ui's Atlas tab.
+- **The atlas's label shows under an answer**: its Stop hook's own line, how
+  far the facts under the answer were checked and what was cited but never
+  printed. The chat computes no label.
+- **An answer stored in your name always asks**: when Claude relays your
+  answer or waiver to the atlas, the card shows the words the atlas will
+  store, to allow once or deny, in every permission mode, with no Always.
 - `claude --version` outside the tested range (2.1.287–2.1.322) shows a
   one-line warning and keeps working.
 - **The Haiku assistant at the input**, for the chat on screen only, in

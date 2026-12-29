@@ -10,6 +10,7 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
+import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as http from "node:http";
 import * as os from "node:os";
@@ -2108,6 +2109,76 @@ test("the Memory menu: promptu memory --json for the chat's folder, and a click 
     assert.match(e.error, /not installed/);
   } finally {
     mock.state.config["embarchChat.promptuPath"] = path.join(dir, "no-promptu");
+  }
+});
+
+test("the atlas in a chat: only what a reply's record printed is a link, its preview and tab are asked for by the host, and an answer in the engineer's name is allowed once, never always", { skip }, async () => {
+  const RID = "pr-1dae14b09acc";
+  const input = path.join(dir, "input-relay.jsonl");
+  const answers = () => (fs.existsSync(input) ? fs.readFileSync(input, "utf8").trim().split("\n").map((l) => JSON.parse(l).o).filter((o) => o.type === "control_response") : []);
+  // The recording, with suggestions on the relay's prompt too: Claude Code sent none, and a page must not get "always" past the host if it ever does.
+  const rec = fs.readFileSync(path.join(here, "fixtures", "wire", "atlas-relay.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l));
+  const relay = rec.find((l) => l.o.request?.tool_name === "Bash").o;
+  relay.request.permission_suggestions = [{ type: "addRules", rules: [{ toolName: "Bash", ruleContent: "embarch-atlas:*" }], behavior: "allow", destination: "localSettings" }];
+  const fixture = path.join(dir, "atlas-relay.jsonl");
+  fs.writeFileSync(fixture, rec.map((l) => JSON.stringify(l)).join("\n") + "\n");
+  const atlas = path.join(folder, "embarch", "atlas");
+  const hadGit = fs.existsSync(path.join(folder, ".git"));
+  if (!hadGit) execFileSync("git", ["-C", folder, "init", "-q"]);
+  fs.mkdirSync(path.join(atlas, "session", "printed"), { recursive: true });
+  fs.copyFileSync(path.join(here, "fixtures", "atlas", `${RID}.json`), path.join(atlas, "session", "printed", `${RID}.json`));
+  fs.mkdirSync(path.join(atlas, "states", "fs-1"), { recursive: true });
+  fs.writeFileSync(path.join(atlas, "states", "fs-1", "store.json"), "{}");
+  // A server at embarch-ui's address, so the host never starts the owner's own.
+  const ui = http.createServer((_q, r) => r.end("ui"));
+  await new Promise((r) => ui.listen(0, "127.0.0.1", r));
+  const port = mock.state.config["embarchUi.port"];
+  mock.state.config["embarchUi.port"] = ui.address().port;
+  mock.state.config["embarchChat.atlasPath"] = path.join(here, "fake-atlas.mjs");
+  process.env.FAKE_CLAUDE_INPUT_LOG = input;
+  mock.state.external.length = 0;
+  try {
+    await startUntracked(fixture);
+    const n = chatView.webview.posted.length;
+    const since = (pred) => chatView.webview.posted.slice(n).find(pred);
+    chatView.webview.fromPage({ t: "send", text: "What is U4? I confirm PIN_ALT: yes, that macro sets the alternate function." });
+    const prompt = (tool) => waitFor(() => since((m) => m.t === "event" && m.e.type === "control_request" && m.e.request.tool_name === tool), 8000, tool);
+    chatView.webview.fromPage({ t: "allow", requestId: (await prompt("mcp__embarch-atlas__about")).e.request_id });
+    const links = (await waitFor(() => since((m) => m.t === "atlasLinks"), 8000, "the reply's links")).links;
+    assert.ok("part:hull:U4" in links.addresses && links.pages["hull-schematic-a p3"]);
+    const asked = await prompt("Bash");
+    chatView.webview.fromPage({ t: "allow", requestId: asked.e.request_id, always: true, picks: [0], destination: "localSettings" });
+    const allow = await waitFor(() => answers()[1], 5000, "the answer");
+    assert.equal(allow.response.response.behavior, "allow");
+    assert.equal(allow.response.response.updatedPermissions, undefined, "nothing saved: the next one asks again");
+    await waitFor(() => since((m) => m.t === "event" && m.e.subtype === "informational"), 8000, "the label");
+
+    chatView.webview.fromPage({ t: "atlasPreview", address: "net:hull:NOT_PRINTED" });
+    chatView.webview.fromPage({ t: "atlasOpen", address: "net:hull:NOT_PRINTED" });
+    chatView.webview.fromPage({ t: "atlasPreview", address: "part:hull:U4" });
+    const p = await waitFor(() => since((m) => m.t === "atlasPreview"), 8000, "the preview");
+    assert.deepEqual([p.address, p.preview.rows[0].address], ["part:hull:U4", "part:hull:U4"]);
+    chatView.webview.fromPage({ t: "atlasOpen", address: "part:hull:U4" });
+    await waitFor(() => mock.state.external.length, 5000, "the tab");
+    assert.deepEqual(mock.state.external, [`http://127.0.0.1:${ui.address().port}/#atlas?ask=about&thing=part%3Ahull%3AU4&tree=${encodeURIComponent(fs.realpathSync(folder))}&state=${links.addresses["part:hull:U4"]}`]);
+    assert.equal(chatView.webview.posted.slice(n).filter((m) => m.t === "atlasPreview").length, 1, "one never printed is not asked for");
+
+    // An atlas before 1.0: said once, and the chat goes on.
+    process.env.FAKE_ATLAS_OLD = "1";
+    const told = () => mock.state.messages.filter(([, m]) => /older than 1\.0/.test(m));
+    const before = told().length;
+    for (const seq of [901, 902]) chatView.webview.fromPage({ t: "assist", kind: "cards", seq, text: "check the short circuit protection of the TPS2595" });
+    await waitFor(() => told().length > before, 8000, "the message");
+    await new Promise((r) => setTimeout(r, 300));
+    assert.equal(told().length, before + 1);
+  } finally {
+    delete process.env.FAKE_CLAUDE_INPUT_LOG;
+    delete process.env.FAKE_ATLAS_OLD;
+    delete mock.state.config["embarchChat.atlasPath"];
+    mock.state.config["embarchUi.port"] = port;
+    ui.close();
+    fs.rmSync(path.join(folder, "embarch"), { recursive: true, force: true });
+    if (!hadGit) fs.rmSync(path.join(folder, ".git"), { recursive: true, force: true });
   }
 });
 

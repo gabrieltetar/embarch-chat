@@ -24,6 +24,8 @@ export interface MdCtx {
 /** `key`: a prefix for the keys of the nodes it makes, unique among their siblings. */
 export type InlineHook = (text: string, ctx: MdCtx, key: string) => ComponentChildren[] | null;
 export const inlineHooks: InlineHook[] = [];
+/** What a whole code span becomes when it is one of the page's own links; null leaves it code. */
+export const codeHooks: Array<(code: string, key: string) => ComponentChildren | null> = [];
 
 // A path from the chat's folder, from `~` or from `/`, a `:line`, then `:col` or `-end` (decision 93).
 const FILE_RE = /^((?:~?\/)?(?:[\w@.~-]+\/)*[\w@.~-]+\.[A-Za-z0-9]{1,8})(?::(\d+))?(?:[:-]\d+)?$/;
@@ -63,7 +65,9 @@ export function inline(text: string, ctx: MdCtx, key = "i", noLinks = false): Co
     if (m[2] !== undefined) {
       const code = m[2].replace(/^ (.*) $/, "$1");
       const f = FILE_RE.exec(code);
-      if (!noLinks && f && (code.includes("/") || /\.(c|h|cpp|hpp|rs|ts|tsx|js|py|md|json|toml|yaml|yml|dts|dtsi|overlay|conf|txt|sh|cmake)$/.test(f[1]))) {
+      const own = noLinks ? null : codeHooks.reduce<ComponentChildren | null>((got, hook) => got ?? hook(code, k), null);
+      if (own) out.push(own);
+      else if (!noLinks && f && (code.includes("/") || /\.(c|h|cpp|hpp|rs|ts|tsx|js|py|md|json|toml|yaml|yml|dts|dtsi|overlay|conf|txt|sh|cmake)$/.test(f[1]))) {
         out.push(
           <code
             key={k}

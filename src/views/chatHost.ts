@@ -8,8 +8,9 @@ import type { DeskService } from "../deskService";
 import type { ContentDocs } from "../content";
 import type { DiffContent, Proposals } from "../diff";
 import type { PlanDocs } from "../plans";
-import { isDestination, ownersAlways } from "../wire/cards";
+import { isDestination, isRelay, ownersAlways } from "../wire/cards";
 import { elicitedUrl } from "../wire/dialogs";
+import { PrintedRecords, askPreview, recordIds, tabUrl, treeOf } from "../atlasLinks";
 import { diffSides } from "../diff";
 import { atlasInfo, citationTarget } from "../atlas";
 import { githubRepo } from "../githubRepo";
@@ -71,6 +72,8 @@ export interface HostCtx {
   claudePath: () => string;
   deskUrl: (itemId: string | null) => string;
   uiUrl: () => string;
+  /** embarch-ui up, started if it is stopped; else why it is not. */
+  startUi: () => Promise<string | null>;
   warning: () => string | null;
   openInEditor: (sid: string) => void;
   /** Jump (31): where the thread runs, or here to resume when nothing runs it. */
@@ -123,8 +126,12 @@ export interface HostCtx {
 
 /** The branches and worktrees the linker offers (decision 113), read before a cards call. */
 const gitRefs = new GitRefs();
-/** The datasheet and spec sections the linker offers (decision 114), read before a cards call when the atlas changed. */
+/** The atlas's names the linker offers (decisions 114, 115), read before a cards call when a store or HEAD changed. */
 const atlasRefs = new AtlasRefs();
+/** What the owner was told is missing for want of a newer embarch-atlas: once a window. */
+const atlasTold = new Set<string>();
+/** What the atlas's replies printed, read from their records. */
+const printed = new PrintedRecords();
 /** `embarch-api --json <verb>`, run for the cards call and kept 5 minutes (decision 116). */
 const apiRefs = new ApiRunner();
 
@@ -172,7 +179,7 @@ export function assistInput(ctx: HostCtx, rec: ChatRecord, draft: string, opts: 
       ? (() => {
           const cwd = rec.chat.opts.cwd || st.cwd || "";
           const repo = githubRepo(cwd);
-          return { references: linkReferences([deskSource(index, { ownKey: h.issueKey, ownPrs: h.prs, repo }), gitSource(gitRefs.get(cwd), index, { repo }), atlasSource(atlasRefs.get(cwd), draft), kconfigSource(atlasRefs.doc(cwd)), dtSource(atlasRefs.doc(cwd)), instrumentSource(parseInstruments(apiRefs.get(cwd, INSTRUMENTS_VERB)), draft), studySource(parseStudies(apiRefs.get(cwd, STUDIES_VERB))), projectSource(index), documentSource(index)], draft) };
+          return { references: linkReferences([deskSource(index, { ownKey: h.issueKey, ownPrs: h.prs, repo }), gitSource(gitRefs.get(cwd), index, { repo }), atlasSource(atlasRefs.get(cwd), draft), kconfigSource(atlasRefs.get(cwd)), dtSource(atlasRefs.get(cwd)), instrumentSource(parseInstruments(apiRefs.get(cwd, INSTRUMENTS_VERB)), draft), studySource(parseStudies(apiRefs.get(cwd, STUDIES_VERB))), projectSource(index), documentSource(index)], draft) };
         })()
       : {}),
   };
@@ -230,8 +237,21 @@ export class ChatHost implements vscode.Disposable {
   private subs: vscode.Disposable[] = [];
   private ready = false;
   private onEvent = (sid: string, e: WireMessage) => {
-    if (sid === this.sid && this.ready) this.post({ t: "event", e });
+    if (sid !== this.sid || !this.ready) return;
+    this.post({ t: "event", e });
+    if (e.type === "user") this.pushAtlasLinks();
   };
+  /** The atlas replies whose links the page has. */
+  private linked = "";
+  private atlasLinks(rec: ChatRecord) {
+    this.linked = recordIds(rec.chat.state).join(" ");
+    return printed.links(rec.chat.opts.cwd || rec.chat.state.cwd || "", rec.chat.state);
+  }
+  /** Another atlas reply came: its record's addresses and pages are links from now on. */
+  private pushAtlasLinks(): void {
+    const rec = this.sid ? this.ctx.chats.get(this.sid) : undefined;
+    if (rec && recordIds(rec.chat.state).join(" ") !== this.linked) this.post({ t: "atlasLinks", sid: rec.chat.sessionId, links: this.atlasLinks(rec) });
+  }
   private onSnapshot = (sid: string) => {
     if (sid === this.sid) this.snapshot();
   };
@@ -362,8 +382,9 @@ export class ChatHost implements vscode.Disposable {
         uiUrl: this.ctx.uiUrl(),
         atlas: (() => {
           const a = atlasInfo(rec.chat.opts.cwd || rec.chat.state.cwd || "");
-          return a ? { docs: a.docs, boards: a.boards } : null;
+          return a ? (a.facts ? { docs: [], boards: [] } : { docs: a.docs, boards: a.boards }) : null;
         })(),
+        atlasLinks: this.atlasLinks(rec),
         githubRepo: githubRepo(rec.chat.opts.cwd || rec.chat.state.cwd || ""),
         timestamps: vscode.workspace.getConfiguration("embarchChat").get<boolean>("showMessageTimestamps", false),
         permDestination: this.ctx.remembered.get<string>(DESTINATION_KEY),
@@ -511,6 +532,11 @@ export class ChatHost implements vscode.Disposable {
         if (m.kind === "cards") {
           const folder = chat.opts.cwd || chat.state.cwd || "";
           await Promise.all([gitRefs.refresh(folder, this.ctx.log), atlasRefs.refresh(folder, this.ctx.atlasPath(), this.ctx.log), apiRefs.refresh(folder, INSTRUMENTS_VERB, this.ctx.log), apiRefs.refresh(folder, STUDIES_VERB, this.ctx.log)]);
+          const missing = atlasRefs.missing(folder);
+          if (missing && !atlasTold.has(missing)) {
+            atlasTold.add(missing);
+            void vscode.window.showInformationMessage(missing);
+          }
         }
         const input = assistInput(this.ctx, rec, m.text, { references: m.kind === "cards" });
         if (m.kind === "ghost") {
@@ -576,8 +602,9 @@ export class ChatHost implements vscode.Disposable {
         // Always: the suggestions the owner kept, where the owner picked — one of Claude Code's four places, never anything else (78).
         // A page that names no picks, or no place for one that needs it, gets a plain Allow: the CLI's own picks are never saved.
         else if (p) {
-          const always = m.always ? ownersAlways(p.suggestions, m.picks, m.destination) : null;
-          if (m.always && !always) this.ctx.log(`[${chat.sessionId.slice(0, 8)}] always allow without the owner's picks or place: allowed once, nothing saved`);
+          // An answer in the engineer's name is allowed once, whatever the page says: the next one asks again.
+          const always = m.always && !isRelay(p) ? ownersAlways(p.suggestions, m.picks, m.destination) : null;
+          if (m.always && !always && !isRelay(p)) this.ctx.log(`[${chat.sessionId.slice(0, 8)}] always allow without the owner's picks or place: allowed once, nothing saved`);
           chat.allow(p, always ?? false);
         }
         this.ctx.proposals.done(m.requestId);
@@ -725,6 +752,24 @@ export class ChatHost implements vscode.Disposable {
           return;
         }
         return openAt(target.file, { line: target.line }, this.column());
+      }
+      case "atlasPreview":
+      case "atlasOpen": {
+        // Only what a record of this chat printed: the page names one, it never supplies an address of its own.
+        const cwd = chat.opts.cwd || chat.state.cwd || "";
+        const links = printed.links(cwd, chat.state);
+        if (typeof m.address !== "string" || !links || !Object.prototype.hasOwnProperty.call(links.addresses, m.address)) return;
+        if (m.t === "atlasPreview") {
+          const r = await askPreview(this.ctx.atlasPath(), cwd, m.address);
+          this.post({ t: "atlasPreview", address: m.address, ...(r.ok ? { preview: r.preview } : { error: r.error }) });
+          return;
+        }
+        const tree = await treeOf(cwd);
+        const down = tree ? await this.ctx.startUi() : "the chat's folder is in no git working tree";
+        if (down) return void vscode.window.showErrorMessage(`The Atlas tab was not opened: ${down}`);
+        // As a string: a Uri decodes the fragment once, and an address has escapes of its own.
+        await vscode.env.openExternal(tabUrl(this.ctx.uiUrl(), m.address, tree!, links.addresses[m.address]) as unknown as vscode.Uri);
+        return;
       }
       case "openLink":
         if (!/^https?:\/\//.test(m.url)) return;

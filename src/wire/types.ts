@@ -53,6 +53,8 @@ export interface PermissionRequest {
   permission_suggestions?: unknown[];
   requires_user_interaction?: boolean;
   decision_reason?: string;
+  /** What asked: "hook", with the hook's own words in `decision_reason`. */
+  decision_reason_type?: string;
   blocked_path?: string;
 }
 

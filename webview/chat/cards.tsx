@@ -14,7 +14,7 @@ import { Markdown, MdCtx } from "../shared/markdown";
 import { vscodeApi } from "../shared/vscode";
 import { ownerTyping } from "./composer";
 import { DialogCard, dialogLine } from "./dialogs";
-import { DESTINATIONS, DESTINATION_FILE, DESTINATION_LABEL, Destination, defaultDestination, grantOf } from "../../src/wire/cards";
+import { DESTINATIONS, DESTINATION_FILE, DESTINATION_LABEL, Destination, defaultDestination, grantOf, isRelay } from "../../src/wire/cards";
 import { DiffView, ToolCtx, toolLabel, toolSummary } from "./tools";
 
 const post = (m: unknown) => vscodeApi.postMessage(m);
@@ -32,7 +32,9 @@ let lastDestination: string | undefined;
 function PermissionCard({ p, ctx, remembered }: { p: Pending; ctx: ToolCtx; remembered?: string }) {
   const [msg, setMsg] = useState("");
   const editLike = ["Edit", "Write", "MultiEdit"].includes(p.toolName);
-  const grants = (p.suggestions ?? []).map(grantOf);
+  // Stored in the engineer's name: the hook's words say who, what and in which words, and "always" is not offered.
+  const relay = isRelay(p);
+  const grants = relay ? [] : (p.suggestions ?? []).map(grantOf);
   const [keep, setKeep] = useState<boolean[]>(() => grants.map(() => true));
   const [dest, setDest] = useState<Destination>(() => defaultDestination(p.suggestions, lastDestination ?? remembered));
   const picks = grants.flatMap((_, i) => (keep[i] ? [i] : []));
@@ -41,13 +43,20 @@ function PermissionCard({ p, ctx, remembered }: { p: Pending; ctx: ToolCtx; reme
   const modeOnly = grants.length === 1 && !grants[0].placed;
   const always = () => post({ t: "allow", requestId: p.requestId, always: true, picks, ...(placed ? { destination: dest } : {}) });
   return (
-    <div class="card">
+    <div class={`card ${relay ? "relay" : ""}`}>
       <div class="card-title">
-        Allow <b>{toolLabel(p.toolName)}</b>?
+        {relay ? (
+          "This is stored as your own answer"
+        ) : (
+          <>
+            Allow <b>{toolLabel(p.toolName)}</b>?
+          </>
+        )}
       </div>
+      {p.reason && <div class="hook-says">{p.reason}</div>}
       <div class="md">
         <code>{toolSummary(p.toolName, p.input, ctx.cwd)}</code>
-        {p.description && p.description !== toolSummary(p.toolName, p.input, ctx.cwd) && <div class="muted">{p.description}</div>}
+        {!relay && p.description && p.description !== toolSummary(p.toolName, p.input, ctx.cwd) && <div class="muted">{p.description}</div>}
       </div>
       {editLike && <DiffView t={{ name: p.toolName, input: p.input }} onOpen={() => post({ t: "openDiff", requestId: p.requestId })} max={24} />}
       {p.kept && <div class="muted">{p.kept} in the diff tab — Allow sends only those</div>}
@@ -309,6 +318,8 @@ function HeldCard({ p, ctx, onShow }: { p: Pending; ctx: ToolCtx; onShow: () => 
           ? "Claude proposes a fresh session"
           : p.form === "dialog" || p.form === "elicitation"
           ? dialogLine(p)
+          : isRelay(p)
+          ? "An answer in your name waits for you"
           : `Allow ${toolLabel(p.toolName)}? ${toolSummary(p.toolName, p.input, ctx.cwd)}`;
   return (
     <div class="card held" role="status" title="Waits while you type: it opens once you send or clear the draft, leave the input, or pause">

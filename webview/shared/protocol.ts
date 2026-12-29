@@ -20,6 +20,7 @@ import type { Usage } from "../../src/usage";
 import type { MemoryPass } from "../../src/memoryPass";
 import type { ChatEnding } from "../../src/ending";
 import type { LoginView } from "../../src/signIn";
+import type { AtlasLinks, AtlasPreview } from "../../src/atlasLinks";
 
 /** The chat's card in two lines (decision 18). */
 export interface Header {
@@ -44,8 +45,10 @@ export interface ChatView {
   inEditor: boolean;
   /** embarch-ui's address, for bench cards' links (decision 15). */
   uiUrl: string;
-  /** The chat's repo's atlas, for citation links (decision 16); null without one. */
+  /** The chat's repo's atlas, for citation links (decision 16); null without one. A 1.0 atlas has no `docs` or `boards` here: its links are `atlasLinks`. */
   atlas: { docs: string[]; boards: string[] } | null;
+  /** What the atlas's replies in this chat printed: the only addresses and pages of a 1.0 atlas that are links. */
+  atlasLinks?: AtlasLinks | null;
   /**
    * The chat's folder's GitHub repo, `owner/repo`, from its git remote
    * (github.com only): what "PR #36" in prose and in the draft means
@@ -125,7 +128,11 @@ export type HostToChat =
   /** The Claude plan's usage, the newest any of the window's chats heard (99); null: no reading yet. */
   | { t: "usage"; usage: Usage | null }
   /** The periodic memory pass (98): when it last ran and whether it is due; null: not set up, so nothing shows. */
-  | { t: "memoryPass"; pass: MemoryPass | null };
+  | { t: "memoryPass"; pass: MemoryPass | null }
+  /** Another atlas reply came: what may be a link now. */
+  | { t: "atlasLinks"; sid: string; links: AtlasLinks | null }
+  /** What the atlas says of a printed address now, or why there is no preview. */
+  | { t: "atlasPreview"; address: string; preview?: AtlasPreview; error?: string };
 
 /** What a kept reply is on the work item: the desk's note kinds a reply can be. */
 export type KeepKind = "finding" | "decision";
@@ -179,6 +186,9 @@ export type ChatToHost =
   | { t: "openContent"; toolId: string; part: "input" | "output" }
   | { t: "openFile"; path: string; line?: number }
   | { t: "openLink"; url: string }
+  /** A printed address clicked: its preview; and the preview's own button: the Atlas tab. */
+  | { t: "atlasPreview"; address: string }
+  | { t: "atlasOpen"; address: string }
   | { t: "atlas"; doc?: string; page?: number; board?: string; ref?: string }
   | { t: "mention"; q: string }
   | { t: "jump" }

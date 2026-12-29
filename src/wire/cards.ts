@@ -140,6 +140,20 @@ export function alwaysPermissions(suggestions: unknown[] | undefined, picks: num
   });
 }
 
+/** A command that stores an engineer's answer or waiver with `embarch-atlas relay`, as the atlas's own hook recognises one. */
+const RELAY = /embarch[-_]atlas\b[\s\S]*?\brelay\b\W+(?:import\W+)?(?:answer|waive)\b|\b(?:relay|waivers)\.(?:answer|waive)\b/;
+/** The hook's words for one it could not read, or a write to the answers' file by hand. */
+const IN_HIS_NAME = /\bengineer's (?:own answers?|name)\b/;
+
+/**
+ * Whether a prompt would store something in the engineer's name (the atlas's
+ * UI design §5): its card says so in the hook's words, and it is allowed once
+ * or denied, by a click on that card, never "always".
+ */
+export function isRelay(p: { toolName: string; input: Record<string, unknown>; reason?: string }): boolean {
+  return (p.toolName === "Bash" && RELAY.test(String(p.input.command ?? ""))) || IN_HIS_NAME.test(p.reason ?? "");
+}
+
 // ---------------------------------------------------------------- questions
 
 export interface AskedQuestion {

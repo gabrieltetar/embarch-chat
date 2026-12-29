@@ -2110,6 +2110,41 @@ a.cite,
 a.ref {
   border-bottom: 1px dotted var(--link);
 }
+/* A printed address's preview, under its link. */
+.atlas-preview {
+  display: block;
+  margin: 4px 0 6px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  font-family: var(--vscode-font-family);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.atlas-line {
+  display: block;
+  margin-bottom: 3px;
+}
+.atlas-line.draft {
+  border-left: 2px dashed var(--muted);
+  padding-left: 6px;
+}
+.atlas-preview .warn {
+  color: var(--warn);
+}
+/* The words of the hook that asked: an answer in the engineer's name, line by line. */
+.hook-says {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 4px 0;
+}
+/* The atlas label of the answer above it: the hook's own line. */
+.note.label {
+  align-self: stretch;
+  text-align: left;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 a.cite:hover,
 a.ref:hover {
   text-decoration: none;

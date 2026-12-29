@@ -34,7 +34,7 @@ import { Fold, foldRuns, liveTool } from "./runs";
 import { benchRenderer } from "./bench";
 import { BackgroundPanel, BackgroundToggle } from "./background";
 import { Queued } from "./queue";
-import { setAtlas } from "./atlas";
+import { atlasPreviewed, setAtlas, setAtlasLinks } from "./atlas";
 import "./reflinks";
 import { setChatRepo, setRefs } from "./refs";
 import { FOOTER_COMMANDS, footerCommand } from "./settings";
@@ -277,6 +277,7 @@ function App() {
         case "snapshot":
           uiUrl = m.view.uiUrl;
           setAtlas(m.view.atlas);
+          setAtlasLinks(m.view.atlasLinks);
           setChatRepo(m.view.githubRepo);
           live.current = m.state;
           stick.current = true;
@@ -320,6 +321,15 @@ function App() {
           return;
         case "editor":
           setEditor(m.editor);
+          return;
+        case "atlasLinks":
+          // Rows already drawn take the new links, as they take the desk's index.
+          if (live.current?.sessionId !== m.sid) return;
+          setAtlasLinks(m.links);
+          setRefsV((v) => v + 1);
+          return;
+        case "atlasPreview":
+          atlasPreviewed(m);
           return;
         case "refs":
           setRefs(m.refs);

@@ -11,13 +11,21 @@ export interface AtlasInfo {
   root: string;
   docs: string[];
   boards: string[];
+  /** A 1.0 atlas: fact stores, whose replies leave records. A citation is then a link by a record alone (atlasLinks.ts), never by its looks. */
+  facts: boolean;
 }
 
 const cache = new Map<string, { at: number; info: AtlasInfo | null }>();
 
 function hasAtlas(a: string): boolean {
-  return fs.existsSync(path.join(a, "docs")) || fs.existsSync(path.join(a, "boards"));
+  return ["docs", "boards", "states"].some((d) => fs.existsSync(path.join(a, d)));
 }
+
+/** What the chat says of an embarch-atlas that has no `names` and no `serve`. */
+export const TOO_OLD = "the installed embarch-atlas is older than 1.0";
+
+/** Whether the CLI refused a verb it does not know (argparse's own words). */
+export const noSuchVerb = (stderr: string, verb: string): boolean => stderr.includes(`invalid choice: '${verb}'`);
 
 /** The main clone's top folder when `top` is a linked worktree (its `.git` file's gitdir, that folder's commondir), else null. */
 function mainCloneOf(top: string): string | null {
@@ -60,12 +68,17 @@ function dirs(p: string): string[] {
   }
 }
 
+/** Whether an atlas folder holds a fact store, or a record of a reply from one. */
+function hasFacts(root: string): boolean {
+  return fs.existsSync(path.join(root, "session", "printed")) || dirs(path.join(root, "states")).some((s) => fs.existsSync(path.join(root, "states", s, "store.json")));
+}
+
 export function atlasInfo(cwd: string): AtlasInfo | null {
   if (!cwd) return null;
   const hit = cache.get(cwd);
   if (hit && Date.now() - hit.at < 60000) return hit.info;
   const root = atlasRoot(cwd);
-  const info = root ? { root, docs: dirs(path.join(root, "docs")), boards: dirs(path.join(root, "boards")) } : null;
+  const info = root ? { root, docs: dirs(path.join(root, "docs")), boards: dirs(path.join(root, "boards")), facts: hasFacts(root) } : null;
   cache.set(cwd, { at: Date.now(), info });
   return info;
 }

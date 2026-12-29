@@ -1095,6 +1095,69 @@ await check("atlas citations become links when the repo has an atlas", async () 
   assert.equal((await text("a.cite")).length, 0, "no atlas, no links");
 });
 
+await check("a 1.0 atlas's links: only what a reply printed, a preview on the first click, the tab from its button, the hook's label under the answer", async () => {
+  const printed = { addresses: { "part:hull:U4": "fs-old", "pad:hull:U4:7": "fs-99de40311c12" }, pages: { "hull-schematic-a p3": ["part:hull:U4", "pad:hull:U4:7"] } };
+  const lines = outLines("atlas-relay");
+  await send([snapshot({}, { ...OURS, atlasLinks: printed }), ...events(lines)]);
+  const cites = await text("a.cite");
+  assert.ok(cites.includes("part:hull:U4") && cites.includes("hull-schematic-a p3"), cites.join(" | "));
+  assert.ok(cites.every((c) => ["part:hull:U4", "pad:hull:U4:7", "hull-schematic-a p3"].includes(c)), cites.join(" | "));
+  const said = lines.find((o) => o.subtype === "informational").content.replace("Stop says: ", "");
+  assert.deepEqual(await text(".note.label"), [said]);
+  assert.match(said, /not printed by the atlas in this session: net:hull:NOT_PRINTED/);
+  await clearPosts();
+  await click("a.cite", "part:hull:U4");
+  await settle();
+  assert.deepEqual((await posts()).filter((p) => p.t.startsWith("atlas")), [{ t: "atlasPreview", address: "part:hull:U4" }]);
+  const row = (address, over) => ({ address, value: "v", prov: "deterministic", mark: "fresh", files: [], cites: ["hull-schematic-a p3"], ...over });
+  const preview = { rows: [row("part:hull:U4"), row("limit:x:a", { prov: "proposed", mark: "unknown" }), row("limit:x:b", { mark: "stale", files: ["board.dts"] })], total: 5, end: { state: "answered", why: null }, state: "fs-new", label: null };
+  await send([{ t: "atlasPreview", address: "part:hull:U4", preview }]);
+  const seen = (await text(".atlas-preview")).join("");
+  for (const w of ["The working tree has moved since this reply", "draft · not compared", "stale: board.dts", "2 more in the Atlas tab"]) assert.ok(seen.includes(w), `${w}: ${seen}`);
+  assert.equal((await text(".atlas-line.draft")).length, 1);
+  await shot("chat-atlas-preview");
+  await clearPosts();
+  await click(".atlas-preview button", "Open in the Atlas tab");
+  await settle();
+  assert.deepEqual((await posts()).filter((p) => p.t.startsWith("atlas")), [{ t: "atlasOpen", address: "part:hull:U4" }]);
+  await click("a.cite", "part:hull:U4");
+  await settle();
+  assert.equal((await text(".atlas-preview")).length, 0, "a second click on the link closes it");
+  await click("a.cite", "part:hull:U4");
+  await settle();
+  await send([{ t: "atlasPreview", address: "part:hull:U4", error: "the installed embarch-atlas is older than 1.0 and has no preview" }]);
+  assert.match((await text(".atlas-preview")).join(""), /No preview: the installed embarch-atlas is older than 1\.0/);
+  await click("a.cite", "part:hull:U4");
+  await settle();
+  await click("a.cite", "hull-schematic-a p3");
+  await settle();
+  assert.deepEqual(await text(".atlas-preview a.cite"), ["part:hull:U4", "pad:hull:U4:7"]);
+  await send([snapshot({}, { ...OURS, atlasLinks: null }), ...events(lines)]);
+  assert.equal((await text("a.cite")).length, 0, "no record, no links");
+  await send([{ t: "atlasLinks", sid: SID, links: printed }]);
+  assert.ok((await text("a.cite")).includes("part:hull:U4"), "the reply's record came: what is drawn takes its links");
+});
+
+await check("an answer in the engineer's name: the card has the hook's words and no Always, with suggestions or without", async () => {
+  const lines = upTo(outLines("atlas-relay"), (o) => o.type === "control_request" && o.request.tool_name === "Bash");
+  const last = structuredClone(lines.at(-1));
+  last.request.permission_suggestions = [{ type: "addRules", rules: [{ toolName: "Bash", ruleContent: "embarch-atlas:*" }], behavior: "allow", destination: "localSettings" }];
+  const answered = lines.filter((o) => o.type !== "control_request");
+  for (const ask of [lines.at(-1), last]) {
+    await send([snapshot(), ...events([...answered, ask])]);
+    assert.equal((await text(".card.relay .card-title"))[0], "This is stored as your own answer");
+    assert.equal((await text(".card.relay .hook-says"))[0], ask.request.decision_reason);
+    const buttons = await text(".card.relay button");
+    assert.ok(buttons.some((b) => /^Allow/.test(b)) && buttons.some((b) => /Deny/.test(b)), buttons.join(" | "));
+    assert.ok(!buttons.some((b) => /always/i.test(b)), buttons.join(" | "));
+  }
+  await shot("chat-atlas-relay");
+  await clearPosts();
+  await click(".card.relay button", "Allow");
+  const [p] = (await posts()).filter((x) => x.t === "allow");
+  assert.deepEqual([p.requestId, !!p.always], [last.request_id, false]);
+});
+
 await check("a section the linker wrote is a citation link in prose, whole line kept as text around it", async () => {
   const say = { t: "event", e: { type: "assistant", message: { id: "m-sec", content: [{ type: "text", text: 'See abc123@A p14 §7.3 "Protection features" first.' }] }, parent_tool_use_id: null } };
   await send([snapshot({}, { ...OURS, atlas: { docs: ["abc123@A"], boards: [] } }), say]);

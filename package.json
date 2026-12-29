@@ -342,7 +342,7 @@
             "type": "string",
             "default": "embarch-atlas",
             "scope": "machine",
-            "description": "The `embarch-atlas` CLI, which the 💡 linker reads the repo's datasheet and spec sections with (decision 114). Defaults to the one on PATH. Not found, or the repo has no atlas, no section is offered. User or Remote settings only — a workspace cannot set it."
+            "description": "The `embarch-atlas` CLI, 1.0 or later, which the 💡 linker reads the repo's facts, symbols and devicetree nodes with (decision 114) and an atlas link in a reply is previewed by. Defaults to the one on PATH. Not found, older than 1.0, or the repo has no atlas: none is offered. User or Remote settings only — a workspace cannot set it."
           },
           "embarchChat.idleMinutes": {
             "type": "number",

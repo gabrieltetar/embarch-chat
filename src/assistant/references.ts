@@ -91,7 +91,7 @@ const KINDS: Record<string, KindInfo> = {
     plural: ["Kconfig symbols"],
     singular: ["a Kconfig symbol"],
     example: {
-      line: 'CONFIG_SHELL_HISTORY ("Enable shell history")',
+      line: "CONFIG_SHELL_HISTORY",
       draft: "turn on the shell history option",
       find: "the shell history option",
       title: "Name CONFIG_SHELL_HISTORY",
@@ -102,22 +102,22 @@ const KINDS: Record<string, KindInfo> = {
     plural: ["devicetree nodes"],
     singular: ["a devicetree node"],
     example: {
-      line: "&i2c1 (/soc/i2c@40004000, nordic,nrf-twim)",
+      line: "/soc/i2c@40004000 (i2c1, nordic,nrf-twim)",
       draft: "the second I2C bus node needs a pull-up",
       find: "the second I2C bus node",
-      title: "Name &i2c1",
+      title: "Name /soc/i2c@40004000",
       why: "The atlas has that node",
     },
   },
-  section: {
-    plural: ["datasheet and spec sections"],
-    singular: ["a datasheet or spec section"],
+  fact: {
+    plural: ["document facts"],
+    singular: ["a fact of a datasheet or a schematic"],
     example: {
-      line: 'tps2595@A p14 §7.3 "Protection features"',
-      draft: "check the protection section of the switch datasheet",
-      find: "the protection section of the switch datasheet",
-      title: "Name tps2595@A p14 §7.3",
-      why: "The atlas has that section",
+      line: 'limit:tps2595:short-circuit-current "short circuit current" (tps2595-datasheet p14 Table 6)',
+      draft: "check the short circuit limit in the switch datasheet",
+      find: "the short circuit limit in the switch datasheet",
+      title: "Name limit:tps2595:short-circuit-current",
+      why: "The atlas has that fact",
     },
   },
   trace: {

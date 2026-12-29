@@ -89,13 +89,14 @@ export interface NoteEntry {
   kind: "note";
   id: string;
   text: string;
-  tone: "info" | "error" | "compact" | "interrupt" | "task" | "peer" | "handoff";
+  tone: "info" | "error" | "compact" | "interrupt" | "task" | "peer" | "handoff" | "label";
   /**
    * "task": the line the CLI sent Claude when a background task ended, as a
    * one-line row; `tool` is the call that started it, for the row's link.
    * "peer": another session's message, collapsed to its sender, `detail` its
    * text (decision 89). "handoff": the divider where an agent's handoff
    * (decision 103) began a fresh session, `detail` the prompt it started with.
+   * "label": the atlas label of the answer above it, the label hook's own line.
    */
   tool?: string;
   detail?: string;
@@ -114,6 +115,8 @@ export interface Pending {
   input: Record<string, unknown>;
   toolUseId?: string;
   description?: string;
+  /** The words of the hook that asked, when one did. */
+  reason?: string;
   suggestions?: unknown[];
   /**
    * How the panel shows it: a question form, a plan, or allow/deny — all
@@ -373,6 +376,7 @@ function pendingOf(requestId: string, r: PermissionRequest | ElicitationRequest 
     input: r.input ?? {},
     toolUseId: r.tool_use_id,
     description: r.description,
+    ...(r.decision_reason_type === "hook" && r.decision_reason ? { reason: r.decision_reason } : {}),
     suggestions: r.permission_suggestions,
     form: formOf(r.tool_name),
   };
@@ -701,6 +705,16 @@ function foldUser(s: ChatState, o: WireMessage): ChatState {
   return put(s, { kind: "user", id: uuid ?? `u:${s.seq}`, text, images, at: stamp(o), ...(uuid ? { uuid } : {}), ...(own.context.length ? { context: own.context } : {}) }, null);
 }
 
+/**
+ * The atlas label hook's line (the atlas's UI design §4), from what the CLI
+ * passes on of a Stop hook's `systemMessage` [measured on 2.1.322 and
+ * 2.1.358]: live `Stop says: <line>`, in a transcript the line alone. The line
+ * itself, not a character changed; null for any other hook's words.
+ */
+export function labelLine(content: unknown): string | null {
+  return typeof content === "string" ? (/^(?:Stop\b[^\n]*? says: )?(atlas label: [^\n]*)$/.exec(content)?.[1] ?? null) : null;
+}
+
 function foldSystem(s: ChatState, o: WireMessage): ChatState {
   switch (o.subtype) {
     case "init":
@@ -730,6 +744,10 @@ function foldSystem(s: ChatState, o: WireMessage): ChatState {
       const cache = s.cache ? { ...s.cache, compactedAt: stamp(o) ?? s.cache.at } : null;
       // Claude Code's card line, its "freed" being the size before (76); the summary comes next.
       return note({ ...s, compacting: false, cache }, `Compacted chat · ${m?.trigger === "manual" ? "manual" : "auto"} · ${Math.round(pre / 1000)}k tokens freed`, "compact");
+    }
+    case "informational": {
+      const line = labelLine(o.content);
+      return line ? note(s, line, "label") : s;
     }
     case "session_title_changed":
       return typeof o.title === "string" ? { ...s, title: o.title } : s;
