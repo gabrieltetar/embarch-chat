@@ -1,9 +1,10 @@
 // An agent hands its chat over to a fresh session in the same panel
-// (decision 103): the `handoff(prompt)` tool of the panel's own MCP server
+// (decision 103): the `handoff(prompt, title?)` tool of the panel's own MCP server
 // (65). This file is the tool as Claude sees it and what the setting
 // `embarchChat.handoff` may say; wire/chat.ts runs the call, extension.ts
 // starts the fresh session.
 
+import { clipTitle } from "./assistant/refsBase";
 import type { McpTool } from "./mcpServer";
 
 /** `card` (the default): the owner sees the prompt and decides; `immediate`: it switches at once; `off`: no tool. */
@@ -23,7 +24,7 @@ export interface HandoffPort {
   readonly transcriptCwd?: string;
   /** Set for a container login (122): the panel declares no host-acting hook or tool for it. */
   readonly container?: unknown;
-  handoff(prompt: string, how: "card" | "immediate"): Promise<string>;
+  handoff(prompt: string, how: "card" | "immediate", title?: string): Promise<string>;
   /** The chat's own switch in the rail's Limits menu (109): on, no card. Read at each call, so a switch flipped mid-session holds. */
   readonly autoHandoff?: boolean;
 }
@@ -33,13 +34,24 @@ export function handoffHow(chat: HandoffPort, setting: "card" | "immediate"): "c
   return chat.autoHandoff === undefined ? setting : chat.autoHandoff ? "immediate" : "card";
 }
 
+/** As long as a name of Haiku's may be (12). */
+const HANDOFF_TITLE_CAP = 60;
+
+/** The agent's `title` as a chat's name: one line, clipped; undefined when there is none to use, and the chat is named as any new one is (12). */
+export function handoffTitle(v: unknown): string | undefined {
+  return (typeof v === "string" && clipTitle(v, HANDOFF_TITLE_CAP)) || undefined;
+}
+
 export const HANDOFF_TOOL: Omit<McpTool, "call"> = {
   name: "handoff",
   description:
     "Hand this conversation over to a fresh session in the same panel, when its context has grown long enough that a clean start would serve better. `prompt` is the fresh session's first message and its only memory of this one: say what the work is, what is done, what is left, and the files, branches and ids it needs. The owner may edit the prompt or decline; if declined, this session carries on. Do not rerun a step that already ran: the handoff continues the work, it does not repeat it.",
   inputSchema: {
     type: "object",
-    properties: { prompt: { type: "string", description: "The fresh session's first message: everything it needs to carry on." } },
+    properties: {
+      prompt: { type: "string", description: "The fresh session's first message: everything it needs to carry on." },
+      title: { type: "string", description: "The fresh session's name in the chat list: short and specific, 3 to 6 words on one line naming the work that is left, not \"Handoff\" or \"Continue\". Left out, it is named after its first turn." },
+    },
     required: ["prompt"],
     additionalProperties: false,
   },

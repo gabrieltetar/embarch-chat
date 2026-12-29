@@ -286,6 +286,11 @@ function HandoffCard({ p }: { p: Pending }) {
     <div class="card handoff-card">
       <div class="card-title">Claude proposes a fresh session</div>
       <div class="muted">It starts here, in this panel, with this as its first message; everything above stays.</div>
+      {typeof p.input.title === "string" && (
+        <div class="muted">
+          Its name: <b>{p.input.title}</b>
+        </div>
+      )}
       <textarea rows={8} aria-label="The fresh session's first message" value={text} onInput={(e) => setText((e.target as HTMLTextAreaElement).value)} />
       <div class="actions">
         <button class="primary" disabled={!text.trim()} onClick={() => post({ t: "handoff", requestId: p.requestId, go: true, prompt: text })}>

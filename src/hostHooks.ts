@@ -7,7 +7,7 @@ import * as vscode from "vscode";
 import type { HostHooks } from "./wire/host";
 import { saveIfDirty } from "./autosave";
 import { DIAGNOSTICS_TOOL, FileDiagnostics, PANEL_MCP_SERVER, formatDiagnostics } from "./diagnostics";
-import { HANDOFF_TOOL, HandoffPort, handoffHow, handoffSetting } from "./handoff";
+import { HANDOFF_TOOL, HandoffPort, handoffHow, handoffSetting, handoffTitle } from "./handoff";
 import { LAST_SESSION_TOOL, lastSessionCall } from "./lastSession";
 import { McpTool, mcpServer } from "./mcpServer";
 import { DeskClient, expandHome } from "./desk/client";
@@ -26,7 +26,7 @@ export function hostHooks(log: (s: string) => void, cwd: string, chat: HandoffPo
   if (parts.diagnostics) tools.push({ ...DIAGNOSTICS_TOOL, call: getDiagnostics });
   const how = handoffSetting(c.get<string>("handoff", "card"));
   // The chat's own switch (109) picks card or immediate at each call; the setting's `off` still declares no tool.
-  if (parts.handoff) tools.push({ ...HANDOFF_TOOL, call: (args) => chat.handoff(typeof args.prompt === "string" ? args.prompt : "", handoffHow(chat, how === "off" ? "card" : how)) });
+  if (parts.handoff) tools.push({ ...HANDOFF_TOOL, call: (args) => chat.handoff(typeof args.prompt === "string" ? args.prompt : "", handoffHow(chat, how === "off" ? "card" : how), handoffTitle(args.title)) });
   tools.push({ ...LAST_SESSION_TOOL, call: lastSessionCall(chat.transcriptCwd ?? cwd, chat.sessionId, chat.projectsRoot, handoffDesk(c)) });
   if (tools.length) h.mcp = { [PANEL_MCP_SERVER]: mcpServer({ name: PANEL_MCP_SERVER, version: "0.1.0" }, tools) };
   return h;

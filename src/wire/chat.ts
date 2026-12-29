@@ -41,8 +41,8 @@ export interface ChatOptions {
   log?: (line: string) => void;
   /** What the panel does for the CLI (decisions 61, 65), read as each process starts: settings may have changed. Given the chat's folder. */
   hooks?: (cwd: string, chat: HandoffPort) => HostHooks;
-  /** An agent's handoff (103) goes on: starts the fresh session with the prompt in this chat's panel; false when it could not start. */
-  switchTo?: (prompt: string) => Promise<boolean>;
+  /** An agent's handoff (103) goes on: starts the fresh session with the prompt, and the name if given, in this chat's panel; false when it could not start. */
+  switchTo?: (prompt: string, title?: string) => Promise<boolean>;
   /**
    * Back after a reload with no conversation on record (63): a process of
    * it may have left a transcript of queue lines, so its first process
@@ -211,7 +211,7 @@ export class Chat extends EventEmitter implements HandoffPort {
   renamed = false;
   /** The next process reruns a step a window reload cut off (decision 63). */
   private rerun = false;
-  /** Named by the owner (decision 75): Haiku's name does not come (decision 12). */
+  /** Named by the owner (decision 75), or by the agent that handed over to it (103): Haiku's name does not come (decision 12). */
   handNamed = false;
   /** A name for a chat with no session yet, given once its first turn has ended. */
   private pendingTitle: string | null = null;
@@ -964,12 +964,12 @@ export class Chat extends EventEmitter implements HandoffPort {
   private handoffs = new Map<string, { prompt: string; decide: (d: { go: boolean; prompt: string }) => void }>();
 
   /**
-   * The agent's `handoff(prompt)` (decision 103). As a card the owner sees the
+   * The agent's `handoff(prompt, title?)` (decision 103). As a card the owner sees the
    * prompt, editable, with Continue and Stay; Stay answers the call so the
    * agent carries on. Continue, or `immediate`, starts the fresh session in
    * this panel and ends this chat's process once the answer has gone.
    */
-  async handoff(prompt: string, how: "card" | "immediate"): Promise<string> {
+  async handoff(prompt: string, how: "card" | "immediate", title?: string): Promise<string> {
     const text = prompt.trim();
     if (!text) throw new Error("handoff needs a prompt: the fresh session's first message.");
     let go = true;
@@ -978,13 +978,13 @@ export class Chat extends EventEmitter implements HandoffPort {
       const id = randomUUID();
       const d = await new Promise<{ go: boolean; prompt: string }>((decide) => {
         this.handoffs.set(id, { prompt: text, decide });
-        this.dispatch({ type: "_handoff", requestId: id, prompt: text });
+        this.dispatch({ type: "_handoff", requestId: id, prompt: text, title });
       });
       go = d.go;
       sent = d.prompt;
     }
     if (!go) return HANDOFF_STAY;
-    if (!this.opts.switchTo || !(await this.opts.switchTo(sent))) throw new Error("The fresh session could not start; this session carries on.");
+    if (!this.opts.switchTo || !(await this.opts.switchTo(sent, title))) throw new Error("The fresh session could not start; this session carries on.");
     const t = setTimeout(() => this.closeProcess(), HANDOFF_CLOSE_MS);
     t.unref?.();
     return HANDOFF_DONE;

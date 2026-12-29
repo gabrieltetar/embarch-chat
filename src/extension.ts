@@ -259,7 +259,7 @@ export function activate(context: vscode.ExtensionContext): void {
     idleMs: cfg().idleMs,
     log,
     hooks: (cwd, chat) => hostHooks(log, cwd, chat),
-    handoff: (sid, prompt) => handoffChat(sid, prompt),
+    handoff: (sid, prompt, title) => handoffChat(sid, prompt, title),
     hold: (sid) => promptuRuns?.holdReason(sid, shownNow(sid)) ?? null,
     open: (sid) => openNow(sid),
     env: chatSpawnEnv,
@@ -918,8 +918,9 @@ export function activate(context: vscode.ExtensionContext): void {
    * history stays above a divider, and the fresh session takes the chat's
    * mode (never a looser one), model, effort and Ultracode. The old session
    * stays on the list, readable, on the same item. The caller ends its process.
+   * A `title` of the agent's is the fresh chat's name, as the owner's own would be (75).
    */
-  async function handoffChat(sid: string, prompt: string): Promise<boolean> {
+  async function handoffChat(sid: string, prompt: string, title?: string): Promise<boolean> {
     const rec = manager.get(sid);
     if (!rec) return false;
     const cwd = windowCwd(rec.chat.opts.cwd) ?? rec.chat.opts.cwd;
@@ -934,6 +935,10 @@ export function activate(context: vscode.ExtensionContext): void {
     fresh.chat.carryInto(rec.chat.state, prompt);
     // The Limits menu goes with the work (109): a fresh session of an overnight chat keeps continuing.
     fresh.chat.setLimitPrefs(rec.chat.limits.prefs);
+    if (title) {
+      await fresh.chat.renameByHand(title);
+      desk.rebuild();
+    }
     rec.chat.note("Handed off to a fresh session, which carries on in this panel. This session stays readable on the list.");
     haiku.sent(fresh.chat.sessionId);
     fresh.chat.send(prompt);

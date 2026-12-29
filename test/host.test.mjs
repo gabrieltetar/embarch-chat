@@ -1251,6 +1251,43 @@ test("a second reload while the first still waits for a chat's old process to go
 
 // ------------------------------------------------------------ history (decisions 73–75)
 
+test("an agent's handoff with a title: the fresh chat has it as its name, in the list and in Claude's record, and Haiku's never replaces it; without a title Haiku names it as any new chat (103, 12)", { skip }, async () => {
+  const wire = (name) => fs.readFileSync(path.join(here, "fixtures", "wire", `${name}.jsonl`), "utf8").trim().split("\n").map((l) => JSON.parse(l));
+  const input = path.join(dir, "input-handoff.jsonl");
+  const haiku = core.parseTurn(haikuAnswer("turn")).name;
+  try {
+    for (const title of ["Fan curve bring-up", undefined]) {
+      // The recorded tool call of the panel's own server, made a handoff.
+      const rec = wire("diagnostics");
+      const at = rec.findIndex((e) => e.o.request?.message?.method === "tools/call");
+      rec[at].o.request.message.params = { name: "handoff", arguments: { prompt: "Carry on with the fan curve.", ...(title ? { title } : {}) } };
+      const file = path.join(dir, "handoff.jsonl");
+      fs.writeFileSync(file, [rec.find((e) => e.d === "in" && e.o.type === "user"), rec.find((e) => e.o.subtype === "init"), rec[at], rec[at + 1]].map((e) => JSON.stringify(e)).join("\n") + "\n");
+      const old = await startUntracked(file);
+      chatView.webview.fromPage({ t: "send", text: "Hand this over." });
+      const card = await waitFor(() => posted((m) => m.t === "event" && m.e.type === "_handoff" && m.e.prompt === "Carry on with the fan curve." && m.e.title === title), 5000, "the card");
+      process.env.FAKE_CLAUDE_FIXTURE = path.join(here, "fixtures", "wire", "suggest.jsonl");
+      process.env.FAKE_CLAUDE_INPUT_LOG = input;
+      fs.rmSync(input, { force: true });
+      const n = chatView.webview.posted.length;
+      chatView.webview.fromPage({ t: "handoff", requestId: card.e.requestId, go: true });
+      const sid = await waitFor(() => lastSnapshot().state.sessionId !== old && lastSnapshot().state.sessionId, 5000, "the fresh chat");
+      const inList = (t) => lastGroups()?.groups.some((g) => g.threads.some((x) => x.sessionId === sid && x.title === t));
+      const renames = () => fs.readFileSync(input, "utf8").trim().split("\n").map((l) => JSON.parse(l).o).filter((o) => o.request?.subtype === "rename_session").map((o) => o.request.title);
+      if (title) await waitFor(() => inList(title), 5000, "the name in the list");
+      await waitFor(() => posted((m) => m.t === "chips" && m.sid === sid && m.chips.some((c) => c.source === "haiku")), 8000, "the turn's chips");
+      await waitFor(() => inList(title ?? haiku), 5000, "the name after the turn");
+      await waitFor(() => renames().length, 3000, "the name in Claude's record");
+      await new Promise((r) => setTimeout(r, 300));
+      assert.deepEqual(renames(), [title ?? haiku]);
+      if (title) assert.ok(!chatView.webview.posted.slice(n).some((m) => m.t === "event" && m.e.type === "_title" && m.e.title === haiku), "Haiku's name never came");
+      assert.ok(inList(title ?? haiku));
+    }
+  } finally {
+    delete process.env.FAKE_CLAUDE_INPUT_LOG;
+  }
+});
+
 test("Rename from the list: the owner's name, given before the first turn, is the chat's — Haiku's never replaces it — and the list shows it", { skip }, async () => {
   const sid = await startUntracked("suggest");
   mock.state.inputBox = async (opts) => (opts.prompt === "Rename the chat" ? "Blink bring-up" : undefined);

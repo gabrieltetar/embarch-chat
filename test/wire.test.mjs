@@ -1766,8 +1766,8 @@ test("an MCP server's link opens only over https and never to this machine; Alwa
 
 // ---- An agent's handoff to a fresh session (decision 103)
 
-const handoffServer = (chat, how) => core.mcpServer({ name: core.PANEL_MCP_SERVER, version: "0.1.0" }, [{ ...core.HANDOFF_TOOL, call: (a) => chat.handoff(String(a.prompt ?? ""), how) }]);
-const callHandoff = (server, prompt) => server({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "handoff", arguments: { prompt } } });
+const handoffServer = (chat, how) => core.mcpServer({ name: core.PANEL_MCP_SERVER, version: "0.1.0" }, [{ ...core.HANDOFF_TOOL, call: (a) => chat.handoff(String(a.prompt ?? ""), how, core.handoffTitle(a.title)) }]);
+const callHandoff = (server, prompt, title) => server({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "handoff", arguments: { prompt, title } } });
 
 test("handoff: the tool is named handoff, takes a prompt, and says a rerun is not its job (103, 63)", () => {
   assert.equal(core.HANDOFF_TOOL.name, "handoff");
@@ -1829,6 +1829,33 @@ test("handoff immediate: no card, the fresh session starts at once with the agen
   assert.equal(failed.result.isError, true);
   assert.match(failed.result.content[0].text, /carries on/);
   chat.dispose();
+});
+
+test("handoff with a title: the card shows it and the fresh session is started with it, as a card or at once; without one, neither has any (103)", async () => {
+  assert.equal(core.HANDOFF_TOOL.inputSchema.properties.title.type, "string");
+  assert.ok(!core.HANDOFF_TOOL.inputSchema.required.includes("title"));
+  const started = [];
+  const { chat } = makeChat("basic", {});
+  chat.opts.switchTo = async (...a) => (started.push(a), true);
+  for (const title of ["Fan curve bring-up", undefined]) {
+    const answer = callHandoff(handoffServer(chat, "card"), "Go on.", title);
+    await waitFor(() => chat.state.pending.length === 1);
+    assert.deepEqual(chat.state.pending[0].input, title ? { prompt: "Go on.", title } : { prompt: "Go on." });
+    chat.decideHandoff(chat.state.pending[0].requestId, true, "Go on, edited.");
+    await answer;
+    await callHandoff(handoffServer(chat, "immediate"), "Go on.", title);
+    assert.deepEqual(started.splice(0), [["Go on, edited.", title], ["Go on.", title]]);
+  }
+  chat.dispose();
+});
+
+test("a handoff's title is one clipped line; blank or not text, it is as if none was given (103)", () => {
+  assert.equal(core.handoffTitle("  Fan curve bring-up "), "Fan curve bring-up");
+  assert.equal(core.handoffTitle("Fan curve\n\n  bring-up\u200b\u0007"), "Fan curve bring-up");
+  const long = core.handoffTitle("word ".repeat(40));
+  assert.equal(long.length, 60);
+  assert.ok(long.endsWith("…"));
+  for (const none of [undefined, null, 7, {}, "", "  \n\t ", "\u200b"]) assert.equal(core.handoffTitle(none), undefined);
 });
 
 test("handoff: the fresh chat holds the old timeline above a divider with the prompt, no step still looks live, and no new entry takes an old one's id (103)", () => {

@@ -121,7 +121,7 @@ export interface Pending {
    * `input` the request) or one of the CLI's dialogs (`toolName` its kind,
    * `input` its payload), decision 66; or the agent's own handoff (103),
    * which the CLI never asked about: `input.prompt` is what the fresh session
-   * would start with.
+   * would start with, `input.title` its name if the agent gave one.
    */
   form: "question" | "plan" | "permission" | "elicitation" | "dialog" | "handoff";
   /** Some of an Edit's or Write's changes rejected in its diff tab (decision 64): how many are kept; `input` makes only those. */
@@ -1000,7 +1000,7 @@ export function reduce(s: ChatState, o: WireMessage): ChatState {
     case "_sideClear":
       return { ...s, side: (s.side ?? []).filter((q) => q.pending) };
     case "_handoff":
-      return s.pending.some((x) => x.requestId === o.requestId) ? s : { ...s, pending: [...s.pending, { requestId: String(o.requestId), toolName: "handoff", input: { prompt: String(o.prompt ?? "") }, form: "handoff" }] };
+      return s.pending.some((x) => x.requestId === o.requestId) ? s : { ...s, pending: [...s.pending, { requestId: String(o.requestId), toolName: "handoff", input: { prompt: String(o.prompt ?? ""), ...(typeof o.title === "string" ? { title: o.title } : {}) }, form: "handoff" }] };
     case "_note":
       return note(s, String(o.text), (o.tone as NoteEntry["tone"]) ?? "info", typeof o.kept === "string" ? o.kept : undefined, o.offer === "rerun" ? "rerun" : undefined);
     default:

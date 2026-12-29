@@ -67,8 +67,8 @@ export interface ChatSettings {
   log: (line: string) => void;
   /** What the panel does for the CLI (decisions 61, 65), for a chat in the folder `cwd`. */
   hooks?: (cwd: string, chat: HandoffPort) => HostHooks;
-  /** An agent's handoff (103) in chat `sessionId`: starts the fresh session in its panel; false when it could not. */
-  handoff?: (sessionId: string, prompt: string) => Promise<boolean>;
+  /** An agent's handoff (103) in chat `sessionId`: starts the fresh session in its panel, named `title` if given; false when it could not. */
+  handoff?: (sessionId: string, prompt: string, title?: string) => Promise<boolean>;
   /** Why a chat's process stays up from outside it — a Promptu run of its own while its page shows (96, review F11) — or null. */
   hold?: (sessionId: string) => string | null;
   /** Whether a chat is open, a tab or the sidebar's chat: a bridge started at startup holds its process only then (100). */
@@ -192,7 +192,7 @@ export class ChatManager extends EventEmitter {
     const s = this.settings();
     // Its login goes on record now (106): a fork's parent's, a handoff's old chat's, else the window's.
     const login = loginOpts(s, sessionId, opts.loginFrom ?? opts.fork?.from ?? null, true);
-    const chat = new Chat({ sessionId, cwd, claudePath: s.claudePath, existing: false, idleMs: s.idleMs, log: s.log, hooks: s.hooks, fork: opts.fork, mode: opts.mode, settle: opts.settle, switchTo: s.handoff && ((prompt) => s.handoff!(sessionId, prompt)), hold: s.hold && (() => s.hold!(sessionId)), open: s.open && (() => s.open!(sessionId)), limits: s.limits?.(), ...login });
+    const chat = new Chat({ sessionId, cwd, claudePath: s.claudePath, existing: false, idleMs: s.idleMs, log: s.log, hooks: s.hooks, fork: opts.fork, mode: opts.mode, settle: opts.settle, switchTo: s.handoff && ((prompt, title) => s.handoff!(sessionId, prompt, title)), hold: s.hold && (() => s.hold!(sessionId)), open: s.open && (() => s.open!(sessionId)), limits: s.limits?.(), ...login });
     const rec: ChatRecord = {
       chat,
       ours: true,
@@ -249,7 +249,7 @@ export class ChatManager extends EventEmitter {
     const ran = file ? transcriptMode(file) : null;
     const m = mode ?? (ran && (PERMISSION_MODES as string[]).includes(ran) ? ran : "default");
     // Read only, it puts nothing on record: a chat run elsewhere keeps the login it runs on (106).
-    const chat = new Chat({ sessionId, cwd: cwd ?? "", claudePath: s.claudePath, existing: true, idleMs: s.idleMs, log: s.log, hooks: s.hooks, mode: m, switchTo: s.handoff && ((prompt) => s.handoff!(sessionId, prompt)), hold: s.hold && (() => s.hold!(sessionId)), open: s.open && (() => s.open!(sessionId)), limits: s.limits?.(), ...loginOpts(s, sessionId, null, false) });
+    const chat = new Chat({ sessionId, cwd: cwd ?? "", claudePath: s.claudePath, existing: true, idleMs: s.idleMs, log: s.log, hooks: s.hooks, mode: m, switchTo: s.handoff && ((prompt, title) => s.handoff!(sessionId, prompt, title)), hold: s.hold && (() => s.hold!(sessionId)), open: s.open && (() => s.open!(sessionId)), limits: s.limits?.(), ...loginOpts(s, sessionId, null, false) });
     const rec: ChatRecord = { chat, ours: false, viewer: true, resumable, itemId, itemTitle, untracked: false, deskDue: null, createdMs: Date.now(), lastMs: Date.now() };
     this.records.set(sessionId, rec);
     this.wire(sessionId, rec);
