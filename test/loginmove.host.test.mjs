@@ -1,10 +1,3 @@
-// A chat handed to another login with its whole history, through the
-// extension (decision 129): two logins whose folder's transcripts are
-// linked into one, the chip's data on the page, the hand-off from the page,
-// the new session on the other login with the CLI's own fork of the whole
-// conversation, the old chat's line, and the window's pick when asked.
-// HOME is a scratch folder before anything loads: the window writes
-// ~/.config/embarch-chat/logins.json with two logins, and never the real one.
 
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
@@ -53,7 +46,6 @@ before(async () => {
   if (skip) return;
   folder = path.join(SCRATCH, "repo");
   fs.mkdirSync(folder);
-  // Two logins whose projects/<folder> link to one shared folder, as claude-login links EmbArch's.
   WORK = path.join(SCRATCH, "home", ".claude-work");
   PERSONAL = path.join(SCRATCH, "home", ".claude-personal");
   const slug = folder.replace(/[^a-zA-Z0-9]/g, "-");
@@ -115,7 +107,6 @@ test("a chat goes to the other login with its whole conversation, in its own pan
   chatView.webview.fromPage({ t: "send", text: "Also remember the word OTTER. Reply with just: noted" });
   await waitFor(() => results() >= 2, 5000, "the second turn");
   assert.equal(calls().at(-1).env.CLAUDE_CONFIG_DIR, PERSONAL);
-  // Claude's transcript of it, in the folder both logins share.
   const text = fs.readFileSync(PARENT_FIXTURE, "utf8").replaceAll("6c563cde-6794-42ea-b651-dbbcb0946fdc", parent).replaceAll("/work/rec/fork", folder);
   fs.writeFileSync(path.join(PERSONAL, "projects", folder.replace(/[^a-zA-Z0-9]/g, "-"), `${parent}.jsonl`), text);
   const last = text.trim().split("\n").map((l) => JSON.parse(l)).filter((l) => l.uuid && (l.type === "user" || l.type === "assistant")).at(-1).uuid;
@@ -129,18 +120,15 @@ test("a chat goes to the other login with its whole conversation, in its own pan
   const texts = snap.state.timeline.map((id) => snap.state.entries[id]).filter((e) => e.kind === "user" || e.kind === "text").map((e) => e.text);
   assert.deepEqual(texts.slice(0, 2), ["Remember the word PELICAN. Reply with just: noted", "noted"], "the whole conversation above");
   assert.ok(texts.includes("Also remember the word OTTER. Reply with just: noted"));
-  // The line was written before the panel turned to it: it comes in the snapshot.
   const notes = Object.values(snap.state.entries).filter((e) => e.kind === "note").map((e) => e.text);
   assert.ok(notes.some((t) => /^Handed off from personal to work, with the whole conversation\.$/.test(t)), notes.join("\n"));
   assert.equal(snap.view.login.label, "work", "its chip names work");
   assert.equal(JSON.parse(fs.readFileSync(stateFile(), "utf8")).sessions[moved], "work", "on record for every later resume");
   assert.equal(JSON.parse(fs.readFileSync(stateFile(), "utf8")).sessions[parent], "personal", "the old chat keeps its own");
-  // The window's pick followed, as asked.
   const status = mock.state.statusItems?.find?.((s) => s.id === "embarchChat.login");
   if (status) assert.match(status.text, /work/);
   assert.equal(context.workspaceState.get("embarchChat.login"), "work");
 
-  // Its first message runs the CLI's own fork of the whole conversation, on work.
   chatView.webview.fromPage({ t: "send", text: "Which words did I ask you to remember? Reply with the words only." });
   await waitFor(() => since((m) => m.t === "event" && m.e.type === "result"), 5000, "the new session's first turn");
   const run = calls().filter((c) => c.argv.includes("--fork-session")).at(-1);

@@ -1,8 +1,3 @@
-// The chat's own login in its header, and a hand-off to another login with
-// the whole conversation (decision 129). The chip is the login's label in
-// its colour, ⚠ while another login holds the same account (106); a click
-// opens the card — Continue on the other login, or Stay. A limit hit or an
-// expired sign-in offers the same move in one click.
 
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { ChatState } from "../../src/wire/reducer";
@@ -12,24 +7,19 @@ import { vscodeApi } from "../shared/vscode";
 
 const post = (m: unknown) => vscodeApi.postMessage(m);
 
-/** The CSS variable VS Code gives a page for a theme colour id: `charts.orange` is `--vscode-charts-orange`. */
 export function colorStyle(color: string | null | undefined): Record<string, string> | undefined {
   return color ? { "--login-color": `var(--vscode-${color.replace(/\./g, "-")})` } : undefined;
 }
 
-/** Whether the chat has a conversation to carry: a session with a message of the owner's in it. */
 const hasConversation = (s: ChatState) => s.timeline.some((id) => s.entries[id]?.kind === "user");
 
-/** The context the other login reads again, uncached, as the header's meter has it. */
 function contextWords(s: ChatState): string | null {
   const t = s.context?.totalTokens;
   return typeof t === "number" && t > 0 ? `${Math.round(t / 1000)}K tokens` : null;
 }
 
-/** Whether the last turn ended on its login, as the page can tell: a limit hit it waits on, or an expired sign-in. */
 const stoppedByLogin = (s: ChatState, login: LoginView) => !!s.limitWait || login.expired;
 
-/** The logins this chat may go to now: its own window's chat, with a conversation, not ended. */
 export function moveTargets(login: LoginView | null | undefined, state: ChatState, ours: boolean): Array<{ label: string; color: string | null }> {
   return ours && login?.targets?.length && hasConversation(state) ? login.targets : [];
 }
@@ -71,7 +61,6 @@ export function LoginChip({ login, state, h, ours }: { login: LoginView; state: 
   );
 }
 
-/** The chip's card: where the chat goes, what it carries and costs, and whether new chats follow. */
 function MoveCard({ login, state, h, targets, onClose }: { login: LoginView; state: ChatState; h: Header | null; targets: Array<{ label: string; color: string | null }>; onClose: () => void }) {
   const [to, setTo] = useState(targets[0].label);
   const [windowToo, setWindowToo] = useState(stoppedByLogin(state, login));
@@ -124,11 +113,6 @@ function MoveCard({ login, state, h, targets, onClose }: { login: LoginView; sta
   );
 }
 
-/**
- * The same move in one click, where the login stopped the chat — a usage
- * limit's line, an expired sign-in's card: no card, and new chats in the
- * window follow, as the old login stopped them too.
- */
 export function ContinueOn({ targets }: { targets: Array<{ label: string; color: string | null }> }) {
   return (
     <>
@@ -141,7 +125,6 @@ export function ContinueOn({ targets }: { targets: Array<{ label: string; color:
   );
 }
 
-/** Under the timeline while a usage limit stopped the chat and another login can take it. */
 export function LimitMove({ state, targets }: { state: ChatState; targets: Array<{ label: string; color: string | null }> }) {
   if (!state.limitWait || !targets.length || state.loginMove) return null;
   return (

@@ -226,8 +226,6 @@ await check("header: key, title, status, PR, today's time, Desk link", async () 
   assert.ok((await posts()).some((p) => p.t === "setStatus" && p.stateId === "s3"));
 });
 
-// ------------------------------------------------------------ the chat's login (129)
-
 const LOGIN = { label: "personal", account: "a@example.com (Example)", sameAs: [], expired: false, signing: false, color: "charts.blue", targets: [{ label: "work", color: "charts.orange" }] };
 const talked = () => events(outLines("basic"));
 const postsNamed = async (t) => (await posts()).filter((p) => p.t === t);
@@ -235,14 +233,12 @@ const postsNamed = async (t) => (await posts()).filter((p) => p.t === t);
 await check("the header names the chat's login in its colour, beside the meter; the card hands it to the other login (129)", async () => {
   await send([snapshot({}, { ...OURS, login: LOGIN }), ...talked()]);
   assert.deepEqual(await text(".header .login-chip"), ["personal"]);
-  // The theme's colour as VS Code would set it: the chip is drawn in it.
   const r = await exec(`document.documentElement.style.setProperty('--vscode-charts-blue', 'rgb(55, 148, 255)');
     const c=document.querySelector('.header .login-chip'), m=document.querySelector('.header .meter');
     const probe = document.createElement('span'); probe.style.color = 'rgb(55, 148, 255)'; c.parentNode.appendChild(probe);
     const full = getComputedStyle(probe).color; probe.remove();
     const cs = getComputedStyle(c);
     return { tint: cs.color, full, border: cs.borderTopStyle, fill: cs.backgroundColor, muted: getComputedStyle(c.closest('.row')).color, before: !!(c.closest('.login-wrap').compareDocumentPosition(m) & Node.DOCUMENT_POSITION_FOLLOWING), title: c.title };`);
-  // The label's text alone (the owner's call): no border, no fill, the login's colour dimmed — neither the full colour nor the row's grey.
   assert.deepEqual([r.border, r.fill], ["none", "rgba(0, 0, 0, 0)"]);
   assert.notEqual(r.tint, r.full, "dimmed");
   assert.notEqual(r.tint, r.muted, "in the login's colour");

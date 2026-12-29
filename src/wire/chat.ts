@@ -246,9 +246,7 @@ export class Chat extends EventEmitter implements HandoffPort {
   /** Continues sent in a row whose turn the limit turned back before any step ran (109); the running turn answers one. */
   private fruitless = 0;
   private autoTurn = false;
-  /** The last turn ended on its login, a usage limit or an expired sign-in (129): a hand-off to another login sends the continue first. */
   private stoppedByLogin = false;
-  /** A hand-off to another login waiting for the running turn (129), and the messages that wait with it for the new session. */
   private moveTo: string | null = null;
   private moveHeld: Array<{ text: string; entry: string }> = [];
 
@@ -521,7 +519,6 @@ export class Chat extends EventEmitter implements HandoffPort {
         }
         if (!own) this.afterTurnLimit();
         void this.refreshContext();
-        // A hand-off waiting for this turn goes now (129).
         if (this.moveTo !== null && !own) this.emit("moveDue", this.moveTo);
       } else if (o.type === "system" && (o.subtype === "background_tasks_changed" || o.subtype === "task_notification")) {
         this.touch();
@@ -601,7 +598,6 @@ export class Chat extends EventEmitter implements HandoffPort {
     const n = ++this.sent;
     // Behind a /compact's held rest, it waits too: it must not overtake it (36).
     const held = this.held.length > 0;
-    // A hand-off to another login waits for the turn: this goes with it, to the new session (129).
     const moving = this.moveTo !== null;
     this.dispatch({ type: "_sent", n, text, images: images.length, at: Date.now(), uuid, ...(held || moving ? { held: true } : {}), ...(context.length ? { context } : {}) });
     const out = outgoing(text, images, context, extra.pastes);
@@ -970,24 +966,14 @@ export class Chat extends EventEmitter implements HandoffPort {
     this.autoTurn = true;
   }
 
-  // ------------------------------------------------- a hand-off to another login (129)
-
-  /** Whether the last turn ended on its login: a usage limit or an expired sign-in. */
   get loginStopped(): boolean {
     return this.stoppedByLogin;
   }
 
-  /** The login a hand-off waits to move this chat to, or null. */
   get movingTo(): string | null {
     return this.moveTo;
   }
 
-  /**
-   * A hand-off to `to` after the running turn: messages waiting in the CLI's
-   * queue come back to wait with it, and what the owner writes meanwhile
-   * waits too. `moveDue` fires when the turn ends. False when no turn runs:
-   * the hand-off goes at once.
-   */
   async queueMove(to: string): Promise<boolean> {
     if (!this.state.busy || this.ended) return false;
     this.moveTo = to;
@@ -1005,17 +991,14 @@ export class Chat extends EventEmitter implements HandoffPort {
         } catch (err) {
           this.log(`hand-off: ${(err as Error).message}`);
         }
-        // Claude took it already: it runs on this login, in this turn.
         if (!back) continue;
       }
       this.moveHeld.push({ text: e.text, entry: id });
     }
-    // The turn ended while the queue came back: it goes now.
     if (this.moveTo === to && !this.state.busy) this.emit("moveDue", to);
     return true;
   }
 
-  /** The owner's second click: the hand-off does not happen, and what waited with it goes here, in order. */
   cancelMove(): void {
     if (this.moveTo === null) return;
     this.log(`hand-off to ${this.moveTo} cancelled`);
@@ -1029,7 +1012,6 @@ export class Chat extends EventEmitter implements HandoffPort {
     }
   }
 
-  /** What the new session takes over: the messages that waited, in order, gone from this chat. */
   takeMoved(): string[] {
     const waiting = this.moveHeld;
     this.moveHeld = [];
@@ -1037,11 +1019,6 @@ export class Chat extends EventEmitter implements HandoffPort {
     return waiting.map((h) => h.text);
   }
 
-  /**
-   * This chat went to another login: no continue goes from it, no sign-in
-   * resends here, and its process ends. It stays on the list, readable, on
-   * its own login (106).
-   */
   movedAway(line: string): void {
     this.moveTo = null;
     this.dispatch({ type: "_loginMove", to: null });

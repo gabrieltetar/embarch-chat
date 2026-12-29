@@ -260,7 +260,6 @@ export interface ChatState {
   limitPrefs?: LimitPrefs;
   /** Whether the handoff tool is declared at all: `embarchChat.handoff` is not `off` (103). */
   handoffTool?: boolean;
-  /** A hand-off to another login waiting for the running turn: its login (129). */
   loginMove?: string | null;
   /** The usage limit hit this chat waits on, armed or not (109). */
   limitWait?: LimitWait | null;

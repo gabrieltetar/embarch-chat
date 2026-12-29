@@ -1,7 +1,3 @@
-// A chat handed to another login with its whole history (decision 129): the
-// login a hand-off's new session goes on record with, the colour a login is
-// drawn in, which logins a chat may move to (both keep the folder's
-// transcripts in one place), and where the fork resumes.
 
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
@@ -60,7 +56,6 @@ test("a login's colour is a theme colour id or nothing, and maps to VS Code's CS
   assert.equal(core.colorVar("charts.orange"), "--vscode-charts-orange");
 });
 
-/** Two login folders whose `projects/<folder>` for `cwd` both link to one shared folder, or each hold their own. */
 function logins(shared) {
   const base = fs.mkdtempSync(path.join(ROOT, "l-"));
   const cwd = path.join(base, "repo");

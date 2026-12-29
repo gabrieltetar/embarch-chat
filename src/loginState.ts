@@ -96,13 +96,6 @@ export function recordSession(s: LoginState, sessionId: string, login: string): 
   return true;
 }
 
-/**
- * The login a chat runs under: the one on record for it, else `to` (a hand-off
- * to another login, 129), else the one on record for the chat it carries on
- * from (a fork's parent, a handoff's old chat), else the window's. A name no
- * longer configured counts as no record. `recorded` is false when the answer
- * should be written down.
- */
 export function chatLogin(s: LoginState, sessionId: string, from: string | null, current: string, logins: Record<string, LoginConfig>, to?: string): { login: string; recorded: boolean } {
   const own = s.sessions[sessionId];
   if (own && logins[own]) return { login: own, recorded: true };
@@ -112,10 +105,6 @@ export function chatLogin(s: LoginState, sessionId: string, from: string | null,
   return { login: current, recorded: false };
 }
 
-/**
- * `chatLogin` against the file, and with `keep` the answer written down
- * when it was not. With one login there is nothing to record: the window's.
- */
 export function resolveChatLogin(file: string, sessionId: string, from: string | null, current: string, logins: Record<string, LoginConfig>, keep: boolean, to?: string): string {
   if (Object.keys(logins).length <= 1) return current;
   if (!keep) return chatLogin(readLoginState(file), sessionId, from, current, logins, to).login;

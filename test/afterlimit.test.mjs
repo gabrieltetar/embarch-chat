@@ -232,8 +232,6 @@ test("a reload carries the menu and an armed wait, which goes at its reset", asy
   chat.dispose();
 });
 
-// ------------------------------------------------------------ a hand-off to another login (129)
-
 test("a limit hit marks the turn as stopped by its login; a turn that got through clears it", async () => {
   const resetsAt = Math.floor(Date.now() / 1000) + 30;
   const { chat } = makeChat(fixtureOf(["limit", "ok"], { resetsAt }));

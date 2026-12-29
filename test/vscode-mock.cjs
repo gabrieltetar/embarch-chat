@@ -150,7 +150,6 @@ class Position {
 
 const vscode = {
   Uri,
-  // A login's colour on the status item (129).
   ThemeColor: class ThemeColor {
     constructor(id) {
       this.id = id;

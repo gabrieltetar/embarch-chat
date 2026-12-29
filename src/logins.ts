@@ -10,7 +10,6 @@ export interface LoginConfig {
   configDir?: string;
   /** Kind `container` (decision 122): its chats run `claude` in the agent container this record describes, and `configDir` is not used. */
   container?: ContainerConfig;
-  /** A theme colour id, such as `charts.orange`: the login's chip in a chat's header is drawn in it, dimmed (decision 129). */
   color?: string;
 }
 
@@ -58,13 +57,11 @@ export function loginEnv(base: NodeJS.ProcessEnv, login: LoginConfig | undefined
   return env;
 }
 
-/** A login's colour as a theme colour id, or null when it has none or names no id VS Code could have (129). */
 export function loginColor(login: LoginConfig | undefined): string | null {
   const c = login?.color;
   return typeof c === "string" && /^[A-Za-z][A-Za-z0-9]*(\.[A-Za-z0-9]+)*$/.test(c) ? c : null;
 }
 
-/** The CSS variable VS Code gives a webview for a theme colour id: `charts.orange` is `--vscode-charts-orange`. */
 export function colorVar(id: string): string {
   return `--vscode-${id.replace(/\./g, "-")}`;
 }

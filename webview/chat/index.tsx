@@ -115,7 +115,6 @@ function SignInBanner({ login, targets }: { login: LoginView; targets: Array<{ l
       <button class="primary" onClick={() => post({ t: "signIn" })}>
         {login.signing ? "Start again" : "Sign in again"}
       </button>
-      {/* Or carry on on another login while the sign-in waits (129). */}
       <ContinueOn targets={targets} />
     </div>
   );
@@ -187,7 +186,6 @@ function HeaderBar({ h, state, view }: { h: Header | null; state: ChatState; vie
             Desk ↗
           </Link>
         )}
-        {/* The chat's own login (129): the account it spends, and the hand-off to another. */}
         {view.login && <LoginChip login={view.login} state={state} h={h} ours={view.ours} />}
         <span class="meter" title={ctx ? ctx.categories.map((c) => `${c.name}: ${Math.round(c.tokens / 100) / 10}K`).join("\n") : "Context usage shows after the first turn"}>
           {pct !== null && (

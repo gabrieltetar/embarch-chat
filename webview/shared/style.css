@@ -2822,11 +2822,6 @@ body.in-editor .rail-col {
   align-self: flex-start;
 }
 
-/* The chat's own login in its header (decision 129): the label's text alone,
-   in the login's colour and dimmed toward the background (the owner's call:
-   no border or fill, which read too bright), ⚠ while another login holds the
-   same account; its card hands the chat to another login. Next to the
-   context meter, which gives up its auto margin to it. */
 .login-wrap {
   position: relative;
   margin-left: auto;
@@ -2898,7 +2893,6 @@ b.login-name {
   display: flex;
   gap: 6px;
 }
-/* The one-click move where the login stopped the chat: a usage limit's line, an expired sign-in's card. */
 .login-go {
   --login-color: var(--vscode-button-background);
   border: 1px solid var(--login-color);

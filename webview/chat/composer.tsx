@@ -102,7 +102,6 @@ interface Props {
   taskStart: boolean;
   /** The Claude plan's usage, the window's newest reading (99); null: none yet. */
   usage: Usage | null;
-  /** The login the reading is of: the chat's own (129). */
   usageLogin?: { label: string; color: string | null } | null;
   /** The periodic memory pass: last date and whether it is due (98); null: not set up. */
   memoryPass: MemoryPass | null;

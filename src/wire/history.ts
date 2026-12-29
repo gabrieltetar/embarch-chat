@@ -37,13 +37,6 @@ export function forkPoint(file: string, uuid: string): { at: string | null } | u
   return hit ? { at: hit.o.parentUuid ?? null } : undefined;
 }
 
-/**
- * Where a hand-off to another login resumes (decision 129): the last
- * message of the main conversation, so the fork carries all of it — a
- * usage limit's or an expired sign-in's made-up reply included, which the
- * CLI resumes past [measured 2026-12-01, CLI 2.1.322]. Null when the
- * transcript holds no message yet.
- */
 export function endPoint(file: string): string | null {
   const all = lines(file) as Array<Line & { o: { isSidechain?: boolean } }>;
   for (let i = all.length - 1; i >= 0; i--) {

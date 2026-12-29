@@ -181,7 +181,6 @@ export function activate(context: vscode.ExtensionContext): void {
     const item = loginItem(windowLogin(), Object.fromEntries(Object.entries(logins).map(([name, l]) => [name, readAccount(l.configDir)])));
     loginStatus.text = item.text;
     loginStatus.tooltip = item.tooltip;
-    // Plain and dimmed, never the login's colour (129, the owner's call): only a warning keeps the bar's own.
     loginStatus.color = item.warn ? undefined : new vscode.ThemeColor("descriptionForeground");
     loginStatus.show();
   };
@@ -297,7 +296,6 @@ export function activate(context: vscode.ExtensionContext): void {
           .map(([name]) => name)
       : [];
     const logins = cfg().logins;
-    // Another window's chat is read here, never moved from here (31).
     const targets = rec.ours ? moveTargets(l.label, rec.chat.opts.cwd, logins).map((name) => ({ label: name, color: loginColor(logins[name]) })) : [];
     return { label: l.label, account: accountWords(account), sameAs, expired: signIns.expired(l.dir), signing: signIns.signing(l.dir), color: loginColor(logins[l.label]), targets };
   };
@@ -376,17 +374,10 @@ export function activate(context: vscode.ExtensionContext): void {
     return libraryCache.entries;
   };
 
-  /**
-   * What runs beside a chat — Haiku's calls, Promptu's runs — runs on the
-   * chat's own login (129), so a chat handed off from a login out of quota
-   * stops spending it. A container chat's, or one this window does not
-   * hold, takes the window's.
-   */
   const besideEnv = (sid: string): NodeJS.ProcessEnv => {
     const rec = manager.get(sid);
     const l = rec && chatLoginOf(rec);
     const login = l ? cfg().logins[l.label] : undefined;
-    // Built at each call, as the window's is: the host's environment of now, the chat's login.
     return login && !login.container ? loginEnv(chatEnv(), login, activeDesk()) : spawnEnv();
   };
   assistant = new HaikuAssistant(() => ({ claudePath: cfg().claudePath, enabled: cfg().assistant, log, envFor: (sid) => haikuEnv(besideEnv(sid)), quiet: (sid) => loginGate.quiet(besideEnv(sid)) }));
@@ -413,7 +404,6 @@ export function activate(context: vscode.ExtensionContext): void {
   );
   // The plan's usage for the rail's icon (99): the newest rate_limit_event any of this window's chats heard.
   const usage = new UsageStore();
-  /** Whose numbers a chat's Usage icon shows: its own login's (129). A container's all share one key. */
   const usageKey = (rec: ChatRecord): string => chatLoginOf(rec)?.dir ?? "container";
   manager.on("event", (sid: string, e: WireMessage) => {
     const rec = e.type === "rate_limit_event" ? manager.get(sid) : undefined;
@@ -771,7 +761,7 @@ export function activate(context: vscode.ExtensionContext): void {
     body: AssignBody | null,
     cwd: string,
     label: string | null,
-    opts: { onRefusal?: (why: string) => void; fork?: { from: string; at: string; events: WireMessage[] }; mode?: string; /** Shown where the owner is looking, not opened (a handoff takes over its chat's panel instead, 103). */ quiet?: boolean; /** The chat whose login it keeps (106): a handoff's. */ loginFrom?: string; /** The login it runs on instead: a hand-off to another login's (129). */ login?: string } = {},
+    opts: { onRefusal?: (why: string) => void; fork?: { from: string; at: string; events: WireMessage[] }; mode?: string; /** Shown where the owner is looking, not opened (a handoff takes over its chat's panel instead, 103). */ quiet?: boolean; /** The chat whose login it keeps (106): a handoff's. */ loginFrom?: string; login?: string } = {},
   ): Promise<ChatRecord | null> {
     const sid = crypto.randomUUID();
     let itemId: string | null = null;
@@ -970,9 +960,6 @@ export function activate(context: vscode.ExtensionContext): void {
     return true;
   }
 
-  // ------------------------------------------------------------ a hand-off to another login (129)
-
-  /** The window's pick for new chats (101, 106): the picker's, or a hand-off's when the owner ticks it. */
   async function setPick(name: string): Promise<void> {
     const before = windowLogin();
     pickedLogin = name;
@@ -984,16 +971,8 @@ export function activate(context: vscode.ExtensionContext): void {
     if (notice) void vscode.window.showInformationMessage(notice, RELOAD_LABEL, "Later").then((c) => c === RELOAD_LABEL && vscode.commands.executeCommand("workbench.action.reloadWindow"));
   }
 
-  /** Whether the window's pick follows a hand-off that waits for its turn: the owner's tick, kept until it goes. */
   const moveWindowFor = new Map<string, boolean>();
 
-  /**
-   * The owner hands a chat to another login with its whole history (129):
-   * at once, or once the running turn ends, while what the owner writes
-   * meanwhile waits for the new session. Only a login the chat's view
-   * offers: this window's chat, on the host, in a folder whose transcripts
-   * both logins share.
-   */
   async function moveLogin(sid: string, to: string, moveWindow: boolean): Promise<void> {
     const rec = manager.get(sid);
     const v = rec && loginView(rec);
@@ -1004,13 +983,6 @@ export function activate(context: vscode.ExtensionContext): void {
   }
   manager.on("moveDue", (sid: string, to: string) => void goMove(sid, to));
 
-  /**
-   * The hand-off itself: a fork (73) of the whole conversation under the
-   * other login, in the old chat's panel (103) — its mode, model, effort,
-   * Limits menu, name and work item. The continue goes first when the old
-   * login stopped the last turn; then what waited, in order. The old chat
-   * ends its process and stays on the list on its own login (106).
-   */
   async function goMove(sid: string, to: string): Promise<boolean> {
     const rec = manager.get(sid);
     const from = rec && chatLoginOf(rec);
@@ -1045,7 +1017,6 @@ export function activate(context: vscode.ExtensionContext): void {
     if (cont || waiting.length) haiku.sent(fresh.chat.sessionId);
     if (cont) fresh.chat.send(cont);
     for (const t of waiting) fresh.chat.send(t);
-    // The panel that showed the old chat now shows the new one, as a handoff's does (103).
     manager.current = manager.current === sid ? fresh.chat.sessionId : manager.current;
     panels.retarget(sid, fresh.chat.sessionId);
     panels.retitle(fresh.chat.sessionId, titleOf(fresh));
