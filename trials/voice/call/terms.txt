@@ -1,0 +1,11 @@
+EmbArch
+EmbArch Core
+EmbArch chat
+Promptu
+Atlas
+Outpost
+devicetree
+nRF54
+Zephyr
+dev bench
+Linear issue

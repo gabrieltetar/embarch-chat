@@ -1,0 +1,9 @@
+bin/
+obj/
+downloads/
+*.wav
+*.onnx
+call/lexicon.txt
+lexicon-en-us.txt
+sherpa-onnx-*/
+vits-piper-*/

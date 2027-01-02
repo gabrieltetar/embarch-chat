@@ -10,3 +10,4 @@ reinstall.sh
 .gitignore
 .claude-plugin/**
 tools/**
+trials/**
